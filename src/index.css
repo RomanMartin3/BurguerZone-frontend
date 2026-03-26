@@ -1,0 +1,35 @@
+@import "tailwindcss";
+
+/* Configuraciones globales para alta densidad */
+@theme {
+  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  
+  /* Ajuste leve de los bordes para que no sean tan redondeados */
+  --radius-lg: 0.5rem; /* 8px */
+  --radius-xl: 0.75rem; /* 12px */
+}
+
+html, body {
+  /* Fondo oscuro elegante, no negro puro */
+  @apply bg-gray-950 text-gray-100 antialiased overflow-hidden h-full;
+  /* Reducimos el tamaño de fuente base levemente para mayor densidad de info */
+  font-size: 14px; 
+}
+
+/* Scrollbars finos estilo industrial */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  @apply bg-gray-900;
+}
+
+::-webkit-scrollbar-thumb {
+  @apply bg-gray-700 rounded-full;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  @apply bg-orange-600;
+}
