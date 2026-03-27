@@ -4,6 +4,7 @@ import { MainLayout } from './components/layout/MainLayout';
 import { CajaGuard } from './components/layout/CajaGuard';
 import Dashboard from './pages/Dashboard';
 import AperturaCaja from './pages/AperturaCaja';
+import PuntoDeVenta from './pages/PuntoDeVenta';
 
 function App() {
   return (
@@ -23,8 +24,10 @@ function App() {
               <Route path="/" element={<Navigate to="/dashboard" replace />} />
               <Route path="/dashboard" element={<Dashboard />} />
               
+              
+              <Route path="/pos" element={<PuntoDeVenta />} />
+
               {/* Pantallas futuras */}
-              <Route path="/pos" element={<div className="p-6 text-white text-2xl font-bold">Terminal de Ventas (En construcción)</div>} />
               <Route path="/inventario" element={<div className="p-6 text-white text-2xl font-bold">Gestión de Inventario (En construcción)</div>} />
               <Route path="/caja" element={<div className="p-6 text-white text-2xl font-bold">Cierre de Caja (En construcción)</div>} />
             </Route>
