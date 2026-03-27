@@ -24,6 +24,7 @@ const PuntoDeVenta = () => {
   const [busqueda, setBusqueda] = useState('');
   const [carrito, setCarrito] = useState<ItemCarrito[]>([]);
   const [resultadosMultiples, setResultadosMultiples] = useState<Producto[]>([]);
+  const [indiceSeleccionado, setIndiceSeleccionado] = useState<number>(-1);
   const [cargandoBusqueda, setCargandoBusqueda] = useState(false);
   const [cargandoCobro, setCargandoCobro] = useState(false);
   
@@ -51,6 +52,7 @@ const PuntoDeVenta = () => {
     // Si la búsqueda está vacía o es muy corta, limpiamos las opciones
     if (busqueda.trim().length < 2) {
       setResultadosMultiples([]);
+      setIndiceSeleccionado(-1);
       return;
     }
 
@@ -62,6 +64,8 @@ const PuntoDeVenta = () => {
         const productos = await apiFetch<Producto[]>(`/productos/search?query=${busqueda}&negocioId=${NEGOCIO_ID}`);
         // Solo mostramos el menú si trajo resultados. (Si es 1, lo mostramos igual para que el usuario cliquee)
         setResultadosMultiples(productos);
+        setIndiceSeleccionado(-1);
+        
       } catch (error) {
         console.error("Error en búsqueda en vivo", error);
       } finally {
@@ -75,6 +79,7 @@ const PuntoDeVenta = () => {
   // --- MANEJO DEL ESCÁNER (TECLA ENTER) ---
   const handleEnter = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (resultadosMultiples.length > 0 && indiceSeleccionado >= 0) return;
     if (!busqueda.trim()) return;
 
     try {
@@ -87,6 +92,7 @@ const PuntoDeVenta = () => {
       } else if (productos.length > 1) {
         // Encontró varios y el usuario apretó Enter. Dejamos que elija de la lista abierta.
         setResultadosMultiples(productos);
+         setIndiceSeleccionado(0);
       } else {
         alert("Producto no encontrado en la base de datos.");
       }
@@ -94,6 +100,27 @@ const PuntoDeVenta = () => {
       alert("Error al procesar el código de barras.");
     }
   };
+
+
+  // navegación con teclado
+const handleKeyDownBuscador = (e: React.KeyboardEvent<HTMLInputElement>) => {
+  if (resultadosMultiples.length > 0) {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setIndiceSeleccionado((prev) =>
+        prev < resultadosMultiples.length - 1 ? prev + 1 : prev
+      );
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setIndiceSeleccionado((prev) =>
+        prev > 0 ? prev - 1 : 0
+      );
+    } else if (e.key === 'Enter' && indiceSeleccionado >= 0) {
+      e.preventDefault();
+      agregarAlCarrito(resultadosMultiples[indiceSeleccionado]);
+    }
+  }
+};
 
   // --- LÓGICA DEL CARRITO ---
   const agregarAlCarrito = (producto: Producto) => {
@@ -112,6 +139,7 @@ const PuntoDeVenta = () => {
     // Limpieza post-inserción
     setBusqueda('');
     setResultadosMultiples([]);
+    setIndiceSeleccionado(-1);
     searchInputRef.current?.focus();
   };
 
@@ -178,6 +206,7 @@ const PuntoDeVenta = () => {
               <input
                 ref={searchInputRef}
                 type="text"
+                onKeyDown={handleKeyDownBuscador} 
                 value={busqueda}
                 onChange={(e) => setBusqueda(e.target.value)}
                 placeholder="Escanee el código o busque el producto (Ej: Coca)..."
@@ -193,16 +222,23 @@ const PuntoDeVenta = () => {
             <div className="absolute top-[80px] left-4 right-4 bg-gray-800 border border-gray-600 rounded-md shadow-2xl z-50 max-h-[400px] overflow-y-auto">
               <div className="p-3 bg-gray-700 text-xs font-bold text-gray-300 uppercase tracking-wider border-b border-gray-600 flex justify-between">
                 <span>Resultados Encontrados</span>
-                <span className="text-gray-400">Clic para agregar</span>
+                <span className="text-gray-400">Use ↑ ↓ y Enter </span>
               </div>
-              {resultadosMultiples.map(prod => (
+              {resultadosMultiples.map((prod, index) => (
                 <div 
                   key={prod.id} 
                   onClick={() => agregarAlCarrito(prod)}
-                  className="p-4 border-b border-gray-700 hover:bg-gray-600 cursor-pointer flex justify-between items-center transition-colors"
+                  className={`p-4 border-b border-gray-700 cursor-pointer flex justify-between items-center transition-colors ${
+                             index === indiceSeleccionado
+                                ? 'bg-gray-600 border-l-4 border-l-orange-500'
+                                : 'hover:bg-gray-700'
+                            }`}
                 >
                   <div className="flex items-center gap-4">
-                    <PackageOpen size={24} className="text-gray-400" />
+                    <PackageOpen 
+                                size={24} 
+                                className={index === indiceSeleccionado ? "text-orange-400" : "text-gray-400"} 
+                    />
                     <div>
                       <div className="font-bold text-white text-lg">{prod.nombre}</div>
                       <div className="text-sm text-gray-400 font-mono mt-1">
