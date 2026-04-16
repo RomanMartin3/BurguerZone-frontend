@@ -9,13 +9,13 @@ interface CardProps {
 
 export const Card = ({ children, className = '', status = 'default' }: CardProps) => {
   const statusBorders = {
-    default: 'border-gray-800',
-    warning: 'border-orange-700',
-    danger: 'border-red-800'
+    default: 'border-gray-200',
+    warning: 'border-orange-400',
+    danger: 'border-red-400'
   };
 
   return (
-    <div className={`bg-gray-900 rounded-lg border ${statusBorders[status]} p-4 ${className}`}>
+    <div className={`bg-white rounded-lg border ${statusBorders[status]} shadow-sm p-4 ${className}`}>
       {children}
     </div>
   );

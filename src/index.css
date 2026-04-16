@@ -11,7 +11,7 @@
 
 html, body {
   /* Fondo oscuro elegante, no negro puro */
-  @apply bg-gray-950 text-gray-100 antialiased overflow-hidden h-full;
+  @apply bg-gray-50 text-gray-900 antialiased overflow-hidden h-full;
   /* Reducimos el tamaño de fuente base levemente para mayor densidad de info */
   font-size: 14px; 
 }
@@ -23,13 +23,13 @@ html, body {
 }
 
 ::-webkit-scrollbar-track {
-  @apply bg-gray-900;
+  @apply bg-gray-100;
 }
 
 ::-webkit-scrollbar-thumb {
-  @apply bg-gray-700 rounded-full;
+  @apply bg-gray-300 rounded-full;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  @apply bg-orange-600;
+  @apply bg-orange-500;
 }
