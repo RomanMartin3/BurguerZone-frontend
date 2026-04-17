@@ -75,6 +75,22 @@ const PuntoDeVenta = () => {
     return () => clearTimeout(timeoutId);
   }, [busqueda]);
 
+  const handleKeyDownBuscador = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (resultadosMultiples.length > 0) {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setIndiceSeleccionado((prev) => (prev < resultadosMultiples.length - 1 ? prev + 1 : prev));
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setIndiceSeleccionado((prev) => (prev > 0 ? prev - 1 : 0));
+      } else if (e.key === 'Enter' && indiceSeleccionado >= 0) {
+        // Si aprieta Enter y hay un producto resaltado, lo mandamos al carrito
+        e.preventDefault();
+        agregarAlCarrito(resultadosMultiples[indiceSeleccionado]);
+      }
+    }
+  };
+
   const handleEnter = async (e: React.FormEvent) => {
     e.preventDefault();
     if (procesandoEscaneoRef.current) return;
@@ -162,6 +178,7 @@ const PuntoDeVenta = () => {
 
   const eliminarDelCarrito = (id: number) => {
     setCarrito(prev => prev.filter(item => item.producto.id !== id));
+     searchInputRef.current?.focus();
   };
 
   return (
@@ -169,7 +186,7 @@ const PuntoDeVenta = () => {
       {/* PANEL IZQUIERDO: OPERATIVO */}
       <div className="flex flex-col flex-1 gap-4 overflow-hidden">
         
-        <Card className="p-0 border-2 border-orange-400 shadow-xl overflow-visible z-30">
+        <Card className="p-0 border-2 border-orange-400 shadow-xl overflow-visible z-50 relative">
           <form onSubmit={handleEnter} className="flex">
             <div className="relative flex-1">
               <div className="absolute inset-y-0 left-0 pl-6 flex items-center pointer-events-none">
@@ -180,6 +197,7 @@ const PuntoDeVenta = () => {
                 type="text"
                 value={busqueda}
                 onChange={(e) => setBusqueda(e.target.value)}
+                 onKeyDown={handleKeyDownBuscador}
                 placeholder="ESCANEAR O BUSCAR PRODUCTO..."
                 className="w-full h-24 bg-white text-slate-900 pl-16 pr-6 rounded-lg focus:outline-none font-black text-3xl tracking-tight placeholder:text-slate-300 transition-all"
                 autoFocus
@@ -189,7 +207,11 @@ const PuntoDeVenta = () => {
           </form>
 
           {resultadosMultiples.length > 0 && (
-            <div className="absolute top-[100px] left-0 right-0 bg-white border border-slate-200 rounded-lg shadow-2xl max-h-[500px] overflow-y-auto">
+            <div className="absolute top-full mt-2 left-0 right-0 bg-white border border-slate-200 rounded-lg shadow-2xl max-h-[400px] overflow-y-auto z-50">
+                <div className="p-3 bg-slate-50 text-xs font-bold text-slate-500 uppercase tracking-wider border-b border-slate-200 flex justify-between">
+                  <span>Resultados Encontrados</span>
+                  <span className="text-slate-400">Use ↑ ↓ y Enter</span>
+                </div>
               {resultadosMultiples.map((prod, index) => (
                 <div 
                   key={prod.id} 
@@ -202,7 +224,7 @@ const PuntoDeVenta = () => {
                     <PackageOpen size={28} className={index === indiceSeleccionado ? "text-orange-600" : "text-slate-400"} />
                     <div>
                       <div className={`text-xl font-black ${index === indiceSeleccionado ? 'text-orange-950' : 'text-slate-900'}`}>{prod.nombre}</div>
-                      <div className="text-xs text-slate-500 font-bold uppercase mt-0.5">Stock: {prod.stockActual} | SKU: {prod.sku}</div>
+                      <div className="text-xs text-slate-500 font-bold uppercase mt-0.5">Stock: {prod.stockActual} | SKU: {prod.sku || 'N/A'}</div>
                     </div>
                   </div>
                   <div className="font-mono font-black text-3xl text-orange-600">${prod.precioVentaActual.toFixed(2)}</div>
