@@ -1,7 +1,12 @@
-import { NavLink } from 'react-router-dom';
+import { NavLink, Link } from 'react-router-dom';
 import { LayoutDashboard, ShoppingCart, Package, Wallet, Settings, LogOut } from 'lucide-react';
 
-export const Sidebar = () => {
+interface SidebarProps {
+  isOpen: boolean;
+  setIsOpen: (isOpen: boolean) => void;
+}
+
+export const Sidebar = ({ isOpen, setIsOpen }: SidebarProps) => {
   const menuItems = [
     { title: 'Panel de Control', path: '/dashboard', icon: <LayoutDashboard size={18} /> },
     { title: 'Terminal de Ventas', path: '/pos', icon: <ShoppingCart size={18} /> },
@@ -10,43 +15,59 @@ export const Sidebar = () => {
   ];
 
   return (
-    <aside className="w-60 bg-white text-gray-700 flex flex-col h-screen fixed left-0 top-0 border-r border-gray-200 z-20 shadow-sm">
-      <div className="p-4 border-b border-gray-200 flex items-center gap-3">
-        <ShoppingCart size={24} className="text-orange-600" />
-        <span className="text-xl font-extrabold tracking-tighter text-gray-900">
-          TIN<span className="text-orange-600">MARKET</span>
-        </span>
-      </div>
+    <>
+      {/* OVERLAY PARA CELULARES (Se dibuja debajo del header) */}
+      {isOpen && (
+        <div 
+          className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-30 lg:hidden transition-opacity"
+          style={{ top: '3.5rem' }} 
+          onClick={() => setIsOpen(false)}
+        />
+      )}
 
-      <nav className="flex-1 p-3 flex flex-col gap-1.5">
-        {menuItems.map((item) => (
-          <NavLink
-            key={item.path}
-            to={item.path}
-            className={({ isActive }) =>
-              `flex items-center gap-3 px-3 py-2.5 rounded-md transition-all duration-150 font-medium ${
-                isActive 
-                  ? 'bg-orange-50 text-orange-700 border-l-4 border-orange-500' 
-                  : 'text-gray-600 hover:bg-gray-50 hover:text-orange-600'
-              }`
-            }
+      {/* MENÚ LATERAL DESLIZABLE (Anclado debajo del Top Navbar) */}
+      <aside 
+        className={`fixed top-14 left-0 h-[calc(100vh-3.5rem)] w-64 bg-white flex flex-col border-r border-slate-200 z-40 shadow-2xl lg:shadow-none transition-transform duration-300 ease-in-out ${
+          isOpen ? 'translate-x-0' : '-translate-x-full'
+        }`}
+      >
+        <nav className="flex-1 p-3 flex flex-col gap-1.5 overflow-y-auto pt-4">
+          {menuItems.map((item) => (
+            <NavLink
+              key={item.path}
+              to={item.path}
+              onClick={() => {
+                if (window.innerWidth < 1024) setIsOpen(false);
+              }}
+              className={({ isActive }) =>
+                `flex items-center gap-3 px-3 py-2.5 rounded-md transition-all duration-150 font-bold ${
+                  isActive 
+                    ? 'bg-orange-50 text-orange-700 border-l-4 border-orange-500' 
+                    : 'text-slate-500 hover:bg-slate-50 hover:text-orange-600'
+                }`
+              }
+            >
+              {item.icon}
+              <span className="text-sm tracking-tight">{item.title}</span>
+            </NavLink>
+          ))}
+        </nav>
+
+        <div className="p-3 border-t border-slate-200 space-y-1 bg-slate-50">
+          <Link 
+            to="/configuracion" 
+            onClick={() => window.innerWidth < 1024 && setIsOpen(false)}
+            className="flex items-center gap-3 px-3 py-2 text-slate-500 hover:text-orange-600 w-full rounded-md hover:bg-white transition-colors text-sm font-bold"
           >
-            {item.icon}
-            <span className="text-sm tracking-tight">{item.title}</span>
-          </NavLink>
-        ))}
-      </nav>
-
-      <div className="p-3 border-t border-gray-200 space-y-1">
-        <button className="flex items-center gap-3 px-3 py-2 text-gray-600 hover:text-gray-900 w-full rounded-md hover:bg-gray-50 transition-colors text-sm font-medium">
-          <Settings size={18} />
-          Configuración
-        </button>
-        <button className="flex items-center gap-3 px-3 py-2 text-red-600 hover:text-red-700 w-full rounded-md hover:bg-red-50 transition-colors text-sm font-medium">
-          <LogOut size={18} />
-          Cerrar Sesión
-        </button>
-      </div>
-    </aside>
+            <Settings size={18} />
+            Configuración
+          </Link>
+          <button className="flex items-center gap-3 px-3 py-2 text-red-600 hover:text-red-700 w-full rounded-md hover:bg-red-50 transition-colors text-sm font-bold mt-1">
+            <LogOut size={18} />
+            Cerrar Sesión
+          </button>
+        </div>
+      </aside>
+    </>
   );
 };

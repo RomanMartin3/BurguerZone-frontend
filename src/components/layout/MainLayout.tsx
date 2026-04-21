@@ -1,55 +1,88 @@
 import { Outlet, useLocation, Link } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
-import { ArrowLeft } from 'lucide-react';
+import { Menu, X, ShoppingCart } from 'lucide-react'; // FIX: Agregamos la X
+import { useState, useEffect } from 'react';
 
 export const MainLayout = () => {
   const location = useLocation();
   const isPOS = location.pathname === '/pos';
+  const [isSidebarOpen, setIsSidebarOpen] = useState(!isPOS);
+
+  useEffect(() => {
+    setIsSidebarOpen(!isPOS);
+  }, [isPOS]);
 
   return (
-    <div className="flex h-screen bg-slate-50 overflow-hidden">
-      {!isPOS && <Sidebar />}
-
-      <main className={`${isPOS ? 'ml-0' : 'ml-60'} flex-1 flex flex-col h-screen overflow-hidden transition-all duration-300`}>
-        <header className="bg-white border-b border-slate-200 px-6 py-2 flex justify-between items-center z-10 shadow-sm">
-          <div className="flex items-center gap-4">
-            
-            {/* FIX: Botón de salida elegante para el POS */}
-            {isPOS && (
-               <Link to="/dashboard" title="Salir del Punto de Venta" className="flex items-center gap-3 pr-4 border-r border-slate-200 text-slate-500 hover:text-orange-600 transition-colors group cursor-pointer">
-                  <div className="bg-slate-100 p-1.5 rounded-md group-hover:bg-orange-100 transition-colors">
-                    <ArrowLeft size={20} className="text-slate-600 group-hover:text-orange-600" />
-                  </div>
-                  <span className="font-black text-xl tracking-tighter text-slate-900 group-hover:text-orange-600 transition-colors">
-                    TIN<span className="text-orange-600">MARKET</span>
-                  </span>
-               </Link>
-            )}
-
-            {!isPOS && (
-                <div className="flex flex-col">
-                  <h2 className="text-sm font-bold text-slate-900 uppercase tracking-tight">Consola de Mando</h2>
-                  <p className="text-[10px] text-slate-500 font-bold uppercase">Sucursal Principal</p>
-                </div>
-            )}
-          </div>
+    <div className="flex flex-col h-screen bg-slate-50 overflow-hidden">
+      
+      {/* TOP NAVBAR UNIFICADO */}
+      <header className="bg-white border-b border-slate-200 h-14 px-4 flex justify-between items-center z-50 shrink-0 shadow-sm relative">
+        <div className="flex items-center gap-3 sm:gap-5">
           
-          <div className="flex items-center gap-3">
-             <div className="flex items-center gap-1.5 px-2 py-1 bg-green-50 rounded border border-green-100 hidden sm:flex">
-                <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
-                <span className="text-[10px] font-bold text-green-700 uppercase">En Línea</span>
-             </div>
-             <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 p-1 rounded-lg">
-               <div className="w-7 h-7 bg-orange-100 text-orange-700 rounded-md flex items-center justify-center font-bold text-xs">RM</div>
-               <p className="text-xs font-bold text-slate-900 pr-2">Román Martin</p>
-             </div>
-          </div>
-        </header>
+          {/* BOTÓN ANIMADO: HAMBURGUESA / CRUZ */}
+          <button 
+            onClick={() => setIsSidebarOpen(!isSidebarOpen)}
+            className="w-9 h-9 flex items-center justify-center bg-slate-50 text-slate-600 hover:bg-orange-100 hover:text-orange-600 rounded-md transition-colors relative"
+            title="Alternar Menú"
+          >
+            {/* Ícono de Menú (Desaparece rotando cuando se abre) */}
+            <div className={`absolute transition-all duration-300 transform ${isSidebarOpen ? 'opacity-0 rotate-90 scale-50' : 'opacity-100 rotate-0 scale-100'}`}>
+              <Menu size={22} />
+            </div>
+            {/* Ícono de Cruz (Aparece rotando cuando se abre) */}
+            <div className={`absolute transition-all duration-300 transform ${isSidebarOpen ? 'opacity-100 rotate-0 scale-100' : 'opacity-0 -rotate-90 scale-50'}`}>
+              <X size={22} />
+            </div>
+          </button>
 
-        <div className="flex-1 overflow-auto p-4 lg:p-6">
-          <Outlet />
+          {/* LOGO */}
+          <Link to="/dashboard" className="flex items-center gap-2 group">
+            <ShoppingCart size={22} className="text-orange-600 group-hover:scale-110 transition-transform" />
+            <span className="text-lg font-black tracking-tighter text-slate-900 hidden sm:block">
+              TIN<span className="text-orange-600">MARKET</span>
+            </span>
+          </Link>
+
+          {/* INDICADOR DE CONTEXTO */}
+          <div className="hidden md:flex items-center ml-2 pl-4 border-l border-slate-200">
+            {isPOS ? (
+               <span className="text-[11px] font-black text-orange-600 uppercase tracking-widest animate-pulse">
+                 Terminal Activa
+               </span>
+            ) : (
+               <span className="text-[11px] font-bold text-slate-500 uppercase tracking-widest">
+                 Consola de Mando
+               </span>
+            )}
+          </div>
         </div>
-      </main>
+
+        {/* PERFIL E INDICADORES (Derecha) */}
+        <div className="flex items-center gap-3">
+           <div className="flex items-center gap-1.5 px-2 py-1 bg-green-50 rounded border border-green-100 hidden sm:flex">
+              <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
+              <span className="text-[10px] font-bold text-green-700 uppercase">En Línea</span>
+           </div>
+           <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 p-1 rounded-lg">
+             <div className="w-7 h-7 bg-orange-100 text-orange-700 rounded-md flex items-center justify-center font-black text-xs">RM</div>
+             <p className="text-xs font-bold text-slate-900 pr-2 hidden sm:block">Román Martin</p>
+           </div>
+        </div>
+      </header>
+
+      {/* CONTENEDOR INFERIOR */}
+      <div className="flex flex-1 overflow-hidden relative">
+        <Sidebar isOpen={isSidebarOpen} setIsOpen={setIsSidebarOpen} />
+
+        {/* MAIN CONTENT */}
+        <main 
+          className={`flex-1 overflow-auto p-4 lg:p-6 transition-all duration-300 ease-in-out ${
+            isSidebarOpen ? 'lg:ml-64' : 'ml-0'
+          }`}
+        >
+          <Outlet />
+        </main>
+      </div>
     </div>
   );
 };

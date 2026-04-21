@@ -6,6 +6,7 @@ import Dashboard from './pages/Dashboard';
 import AperturaCaja from './pages/AperturaCaja';
 import PuntoDeVenta from './pages/PuntoDeVenta';
 import Inventario from './pages/Inventario'; 
+import { Configuracion } from './pages/Configuracion';
 
 function App() {
   return (
@@ -16,12 +17,14 @@ function App() {
           
           {/* 2. Rutas Públicas: El Portero no te pide caja acá */}
           <Route path="/abrir-turno" element={<AperturaCaja />} />
+          
 
           {/* 3. Rutas Privadas: El Portero (CajaGuard) te frena acá */}
           <Route element={<CajaGuard />}>
             
             {/* Si pasás al portero, te carga el layout con el menú lateral */}
             <Route element={<MainLayout />}>
+            <Route path="/configuracion" element={<Configuracion />} />
               <Route path="/" element={<Navigate to="/dashboard" replace />} />
               <Route path="/dashboard" element={<Dashboard />} />
               
@@ -34,6 +37,7 @@ function App() {
             </Route>
             
           </Route>
+          
 
         </Routes>
       </CajaProvider>
