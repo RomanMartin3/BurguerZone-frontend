@@ -153,7 +153,7 @@ export const HistorialVentas = () => {
                   </div>
 
                   <div className="space-y-3 mb-6">
-                    {ventaSeleccionada.detalles?.map((item: any, i: number) => (
+                    {ventaSeleccionada.items?.map((item: any, i: number) => (
                       <div key={i} className="flex justify-between text-sm">
                         <div className="flex-1">
                           <span className="font-bold text-slate-800">{item.cantidad}x </span>
