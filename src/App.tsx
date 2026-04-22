@@ -7,6 +7,8 @@ import AperturaCaja from './pages/AperturaCaja';
 import PuntoDeVenta from './pages/PuntoDeVenta';
 import Inventario from './pages/Inventario'; 
 import { Configuracion } from './pages/Configuracion';
+import CierreCaja from './pages/CierreCaja';
+import { HistorialVentas } from './pages/HistorialVentas';
 
 function App() {
   return (
@@ -25,6 +27,7 @@ function App() {
             {/* Si pasás al portero, te carga el layout con el menú lateral */}
             <Route element={<MainLayout />}>
             <Route path="/configuracion" element={<Configuracion />} />
+            <Route path="/historial" element={<HistorialVentas />} />
               <Route path="/" element={<Navigate to="/dashboard" replace />} />
               <Route path="/dashboard" element={<Dashboard />} />
               
@@ -33,7 +36,7 @@ function App() {
 
               {/* Pantallas futuras */}
               <Route path="/inventario" element={<Inventario />} />
-              <Route path="/caja" element={<div className="p-6 text-white text-2xl font-bold">Cierre de Caja (En construcción)</div>} />
+              <Route path="/caja" element={<CierreCaja />} />
             </Route>
             
           </Route>

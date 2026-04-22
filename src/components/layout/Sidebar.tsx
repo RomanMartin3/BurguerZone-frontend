@@ -1,5 +1,5 @@
 import { NavLink, Link } from 'react-router-dom';
-import { LayoutDashboard, ShoppingCart, Package, Wallet, Settings, LogOut } from 'lucide-react';
+import { LayoutDashboard, ShoppingCart, Package, Wallet, Settings, LogOut, Receipt} from 'lucide-react';
 
 interface SidebarProps {
   isOpen: boolean;
@@ -10,6 +10,7 @@ export const Sidebar = ({ isOpen, setIsOpen }: SidebarProps) => {
   const menuItems = [
     { title: 'Panel de Control', path: '/dashboard', icon: <LayoutDashboard size={18} /> },
     { title: 'Terminal de Ventas', path: '/pos', icon: <ShoppingCart size={18} /> },
+    { title: 'Historial de Ventas', path: '/historial', icon: <Receipt size={18} /> },
     { title: 'Stock & Inventario', path: '/inventario', icon: <Package size={18} /> },
     { title: 'Control de Caja', path: '/caja', icon: <Wallet size={18} /> },
   ];
