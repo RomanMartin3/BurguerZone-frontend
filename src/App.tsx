@@ -12,6 +12,7 @@ import { Configuracion } from './pages/Configuracion';
 import CierreCaja from './pages/CierreCaja';
 import HistorialVentas from './pages/HistorialVentas';
 import MovimientosStock from './pages/MovimientosStock';
+import { Promociones } from './pages/Promociones';
 
 function App() {
   return (
@@ -30,12 +31,14 @@ function App() {
             <Route path="/historial" element={<HistorialVentas />} />
             <Route path="/movimientos" element={<MovimientosStock />} />
             <Route path="/inventario" element={<Inventario />} />
+            <Route path="/promociones" element={<Promociones />} />
 
             {/* 🔴 RUTAS OPERATIVAS (El Portero te exige tener un Turno/Caja abierta) */}
             <Route element={<CajaGuard />}>
               <Route path="/" element={<Navigate to="/dashboard" replace />} />
               <Route path="/dashboard" element={<Dashboard />} />
               <Route path="/pos" element={<PuntoDeVenta />} />
+              <Route path="/inventario" element={<Inventario />} />
               <Route path="/caja" element={<CierreCaja />} />
             </Route>
 
