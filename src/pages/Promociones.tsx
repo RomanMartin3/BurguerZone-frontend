@@ -3,21 +3,28 @@ import { apiFetch } from '../services/api';
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
-import { Tag, Search, Calendar, Trash2, Gift, X, ToggleRight, ToggleLeft } from 'lucide-react';
+import { Tag, Search, Calendar, Trash2, X, ToggleRight, ToggleLeft, Edit2 } from 'lucide-react';
 
 export const Promociones = () => {
   const NEGOCIO_ID = 1;
   const [promociones, setPromociones] = useState<any[]>([]);
   const [cargandoLista, setCargandoLista] = useState(true);
 
-  // Estados para la búsqueda de productos
+  // Estados de Búsqueda
   const [busquedaProd, setBusquedaProd] = useState('');
   const [resultados, setResultados] = useState<any[]>([]);
-  const [productosSeleccionados, setProductosSeleccionados] = useState<any[]>([]);
+  
+  // FIX: Faltaba declarar estos dos estados para que el buscador funcione
   const [buscando, setBuscando] = useState(false);
   const searchTimeoutRef = useRef<any>(null);
+  
+  // AHORA los productos seleccionados guardan la CANTIDAD
+  const [productosSeleccionados, setProductosSeleccionados] = useState<{id: number, nombre: string, cantidad: number}[]>([]);
+  
+  // ESTADO DE EDICIÓN
+  const [editandoId, setEditandoId] = useState<number | null>(null);
 
-  // Estados del formulario
+  // Formulario
   const [nombre, setNombre] = useState('');
   const [tipoDescuento, setTipoDescuento] = useState('PORCENTAJE');
   const [valorDescuento, setValorDescuento] = useState('');
@@ -40,7 +47,6 @@ export const Promociones = () => {
 
   useEffect(() => { cargarPromociones(); }, []);
 
-  // Lógica de búsqueda de productos
   useEffect(() => {
     const query = busquedaProd.trim();
     if (query.length < 2) { setResultados([]); return; }
@@ -57,7 +63,7 @@ export const Promociones = () => {
 
   const agregarProducto = (prod: any) => {
     if (!productosSeleccionados.find(p => p.id === prod.id)) {
-      setProductosSeleccionados([...productosSeleccionados, prod]);
+      setProductosSeleccionados([...productosSeleccionados, { id: prod.id, nombre: prod.nombre, cantidad: 1 }]);
     }
     setBusquedaProd('');
     setResultados([]);
@@ -65,6 +71,69 @@ export const Promociones = () => {
 
   const removerProducto = (id: number) => {
     setProductosSeleccionados(productosSeleccionados.filter(p => p.id !== id));
+  };
+
+  const modificarCantidad = (id: number, cantidadStr: string) => {
+    const cant = Math.max(1, Number(cantidadStr));
+    setProductosSeleccionados(prev => prev.map(p => p.id === id ? { ...p, cantidad: cant } : p));
+  };
+
+  // --- LÓGICA DE EDICIÓN ---
+  const prepararEdicion = (promo: any) => {
+    setEditandoId(promo.id);
+    setNombre(promo.nombre);
+    setTipoDescuento(promo.tipoDescuento);
+    setValorDescuento(promo.valorDescuento.toString());
+    setFechaInicio(promo.fechaInicio.slice(0, 16));
+    setFechaFin(promo.fechaFin.slice(0, 16));
+    
+    if (promo.reglas) {
+      setProductosSeleccionados(promo.reglas.map((r: any) => ({
+        id: r.producto.id,
+        nombre: r.producto.nombre,
+        cantidad: r.cantidadNecesaria || 1
+      })));
+    }
+  };
+
+  const cancelarEdicion = () => {
+    setEditandoId(null);
+    setNombre('');
+    setValorDescuento('');
+    setProductosSeleccionados([]);
+    setFechaInicio(new Date().toISOString().slice(0, 16));
+    setFechaFin(new Date(Date.now() + 7*24*60*60*1000).toISOString().slice(0, 16));
+  };
+
+  const handleRegistrar = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (productosSeleccionados.length === 0 || !nombre || !valorDescuento) {
+        alert("Completá todos los campos y agregá al menos un producto.");
+        return;
+    }
+    setGuardando(true);
+
+    const payload = {
+      negocioId: NEGOCIO_ID,
+      nombre,
+      tipoDescuento,
+      valorDescuento: Number(valorDescuento),
+      fechaInicio: fechaInicio + ':00',
+      fechaFin: fechaFin + ':00',
+      reglas: productosSeleccionados.map(p => ({ productoId: p.id, cantidad: p.cantidad }))
+    };
+
+    try {
+      if (editandoId) {
+        await apiFetch(`/promociones/${editandoId}`, { method: 'PUT', body: JSON.stringify(payload) });
+        alert("Promoción actualizada");
+      } else {
+        await apiFetch('/promociones', { method: 'POST', body: JSON.stringify(payload) });
+        alert("Promoción creada");
+      }
+      cancelarEdicion();
+      cargarPromociones();
+    } catch (error: any) { alert(error.message); } finally { setGuardando(false); }
   };
 
   const handleToggle = async (id: number) => {
@@ -75,36 +144,11 @@ export const Promociones = () => {
   };
 
   const handleBorrarReal = async (id: number) => {
-    if(!window.confirm("¿Eliminar permanentemente? Se borrará de la base de datos.")) return;
+    if(!window.confirm("¿Eliminar permanentemente de la base de datos?")) return;
     try {
       await apiFetch(`/promociones/${id}`, { method: 'DELETE' });
       cargarPromociones();
     } catch (error) { alert("Error al eliminar"); }
-  };
-
-  const handleRegistrar = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (productosSeleccionados.length === 0 || !nombre || !valorDescuento) {
-        alert("Completá todos los campos.");
-        return;
-    }
-    setGuardando(true);
-    try {
-      await apiFetch('/promociones', {
-        method: 'POST',
-        body: JSON.stringify({
-          negocioId: NEGOCIO_ID,
-          nombre,
-          productoIds: productosSeleccionados.map(p => p.id),
-          tipoDescuento,
-          valorDescuento: Number(valorDescuento),
-          fechaInicio: fechaInicio + ':00',
-          fechaFin: fechaFin + ':00'
-        })
-      });
-      setProductosSeleccionados([]); setNombre(''); setValorDescuento('');
-      cargarPromociones();
-    } catch (error: any) { alert(error.message); } finally { setGuardando(false); }
   };
 
   return (
@@ -123,7 +167,12 @@ export const Promociones = () => {
             Historial de Campañas
           </div>
           <div className="overflow-y-auto flex-1 p-4 grid grid-cols-1 md:grid-cols-2 gap-4 content-start">
-            {promociones.map((promo) => (
+            {/* FIX: Renderizamos condicionalmente dependiendo de cargandoLista */}
+            {cargandoLista ? (
+               <div className="col-span-2 text-center text-slate-400 font-bold py-10 animate-pulse">
+                 Cargando promociones...
+               </div>
+            ) : promociones.map((promo) => (
               <div 
                 key={promo.id} 
                 className={`bg-white border-2 rounded-xl p-4 shadow-sm relative transition-all duration-300 ${
@@ -134,22 +183,27 @@ export const Promociones = () => {
                   <h4 className={`font-black text-lg ${promo.activa ? 'text-slate-900' : 'text-slate-500 line-through'}`}>
                     {promo.nombre}
                   </h4>
-                  <button onClick={() => handleBorrarReal(promo.id)} className="text-slate-300 hover:text-red-600 p-1">
-                    <Trash2 size={18} />
-                  </button>
+                  <div className="flex items-center gap-1">
+                    <button onClick={() => prepararEdicion(promo)} className="text-slate-400 hover:text-blue-600 p-1" title="Editar">
+                      <Edit2 size={16} />
+                    </button>
+                    <button onClick={() => handleBorrarReal(promo.id)} className="text-slate-400 hover:text-red-600 p-1" title="Eliminar definitivamente">
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
                 </div>
 
                 <div className="flex gap-2 mb-3">
-                  <span className={`text-[10px] font-black px-2 py-0.5 rounded border uppercase ${
-                    promo.tipoDescuento === 'PORCENTAJE' ? 'bg-blue-50 text-blue-700 border-blue-200' : 'bg-purple-50 text-purple-700 border-purple-200'
-                  }`}>
-                    {promo.tipoDescuento.replace(/_/g, ' ')}: {promo.tipoDescuento === 'PORCENTAJE' ? `${promo.valorDescuento}%` : `$${promo.valorDescuento}`}
+                  <span className="text-[10px] font-black px-2 py-0.5 rounded border uppercase bg-slate-100 text-slate-600 border-slate-300">
+                     {promo.tipoDescuento === 'PORCENTAJE' ? `${promo.valorDescuento}% OFF` : promo.tipoDescuento === 'PRECIO_FIJO_COMBO' ? `COMBO x $${promo.valorDescuento}` : `$${promo.valorDescuento} DTO`}
                   </span>
                 </div>
 
                 <div className="flex flex-wrap gap-1 mb-4">
                   {promo.reglas?.map((r: any) => (
-                    <span key={r.id} className="text-[9px] bg-white border px-1.5 py-0.5 rounded text-slate-500">{r.producto?.nombre}</span>
+                    <span key={r.id} className="text-[9px] font-bold bg-white border border-slate-200 px-1.5 py-0.5 rounded text-slate-600">
+                      {r.cantidadNecesaria > 1 ? <span className="text-orange-600">{r.cantidadNecesaria}x</span> : ''} {r.producto?.nombre}
+                    </span>
                   ))}
                 </div>
 
@@ -172,21 +226,24 @@ export const Promociones = () => {
           </div>
         </Card>
 
-        {/* PANEL DERECHO: FORMULARIO RESTAURADO */}
-        <Card className="w-full lg:w-[400px] bg-white border-slate-200 shadow-xl flex flex-col p-0 overflow-hidden">
-          <div className="p-4 bg-slate-900 text-white">
-            <h3 className="font-black text-lg tracking-tight">Nueva Campaña / Combo</h3>
+        {/* PANEL DERECHO: FORMULARIO */}
+        <Card className="w-full lg:w-[400px] bg-white border-slate-200 shadow-xl flex flex-col p-0 overflow-hidden transition-all">
+          <div className={`p-4 text-white transition-colors ${editandoId ? 'bg-blue-600' : 'bg-slate-900'}`}>
+            <h3 className="font-black text-lg tracking-tight">
+              {editandoId ? 'Editando Promoción' : 'Nueva Campaña / Combo'}
+            </h3>
           </div>
           <div className="p-6 flex-1 overflow-y-auto bg-slate-50">
             <form onSubmit={handleRegistrar} className="space-y-5">
+              
               <div className="space-y-2 relative">
-                <label className="text-xs font-black text-slate-500 uppercase tracking-widest">1. Seleccionar Productos</label>
+                <label className="text-xs font-black text-slate-500 uppercase tracking-widest">1. Productos y Cantidad</label>
                 <div className="relative">
-                  <Search size={18} className="absolute left-3 top-3.5 text-slate-400" />
+                  <Search size={18} className={`absolute left-3 top-3.5 ${buscando ? 'text-orange-500 animate-spin' : 'text-slate-400'}`} />
                   <input
                     type="text" value={busquedaProd} onChange={(e) => setBusquedaProd(e.target.value)}
-                    placeholder="Escribí para buscar..."
-                    className="w-full pl-10 pr-4 py-3 bg-white border border-slate-300 rounded-lg outline-none font-bold"
+                    placeholder="Buscar producto..."
+                    className="w-full pl-10 pr-4 py-3 bg-white border border-slate-300 rounded-lg outline-none font-bold text-sm focus:ring-2 focus:ring-orange-500"
                   />
                 </div>
                 {resultados.length > 0 && (
@@ -200,11 +257,27 @@ export const Promociones = () => {
                 )}
               </div>
 
+              {/* LISTA DE PRODUCTOS CON INPUT DE CANTIDAD */}
               {productosSeleccionados.length > 0 && (
-                <div className="bg-white p-3 rounded-lg border border-slate-200 flex flex-wrap gap-2">
+                <div className="space-y-2">
                   {productosSeleccionados.map(prod => (
-                    <div key={prod.id} className="flex items-center gap-1 bg-orange-50 text-orange-700 px-2 py-1 rounded text-xs font-bold border border-orange-200">
-                      {prod.nombre} <X size={14} className="cursor-pointer" onClick={() => removerProducto(prod.id)} />
+                    <div key={prod.id} className="flex items-center justify-between gap-2 bg-white p-2 rounded-lg border border-slate-200 shadow-sm">
+                      <span className="flex-1 text-xs font-bold text-slate-700 leading-tight pr-2">{prod.nombre}</span>
+                      
+                      <div className="flex items-center gap-1.5 bg-slate-50 p-1 rounded border border-slate-100">
+                        <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Cant</span>
+                        <input 
+                          type="number" 
+                          min="1"
+                          value={prod.cantidad}
+                          onChange={(e) => modificarCantidad(prod.id, e.target.value)}
+                          className="w-10 text-center font-black text-sm bg-transparent border-b border-slate-300 outline-none focus:border-orange-500 text-orange-600"
+                        />
+                      </div>
+                      
+                      <button type="button" onClick={() => removerProducto(prod.id)} className="text-slate-300 hover:text-red-500 p-1">
+                        <X size={16} />
+                      </button>
                     </div>
                   ))}
                 </div>
@@ -216,31 +289,39 @@ export const Promociones = () => {
                 <div className="flex flex-col gap-1">
                   <label className="text-slate-600 font-bold text-[10px] uppercase">Tipo Regla</label>
                   <select 
-                    className="bg-white border border-slate-300 p-2.5 rounded-md font-bold text-sm"
+                    className="bg-white border border-slate-300 p-2.5 rounded-md font-bold text-[11px]"
                     value={tipoDescuento} onChange={(e) => setTipoDescuento(e.target.value)}
                   >
-                    <option value="PORCENTAJE">Porcentaje %</option>
-                    <option value="MONTO_FIJO">Monto Fijo $</option>
-                    <option value="PRECIO_FIJO_COMBO">Precio Fijo Combo $</option>
+                    <option value="PORCENTAJE">Porcentaje (%)</option>
+                    <option value="MONTO_FIJO">Descuento x Ítem ($)</option>
+                    <option value="PRECIO_FIJO_COMBO">Precio Fijo Combo ($)</option>
                   </select>
                 </div>
-                <Input label="Valor *" type="number" value={valorDescuento} onChange={(e) => setValorDescuento(e.target.value)} required />
+                <Input label="Valor a descontar *" type="number" step="0.01" value={valorDescuento} onChange={(e) => setValorDescuento(e.target.value)} required />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="flex flex-col gap-1">
                   <label className="text-[10px] font-bold text-slate-500 uppercase">Inicio</label>
-                  <input type="datetime-local" className="text-xs border p-2 rounded" value={fechaInicio} onChange={e => setFechaInicio(e.target.value)} required />
+                  <input type="datetime-local" className="text-xs border border-slate-300 p-2 rounded outline-none" value={fechaInicio} onChange={e => setFechaInicio(e.target.value)} required />
                 </div>
                 <div className="flex flex-col gap-1">
                   <label className="text-[10px] font-bold text-slate-500 uppercase">Fin</label>
-                  <input type="datetime-local" className="text-xs border p-2 rounded" value={fechaFin} onChange={e => setFechaFin(e.target.value)} required />
+                  <input type="datetime-local" className="text-xs border border-slate-300 p-2 rounded outline-none" value={fechaFin} onChange={e => setFechaFin(e.target.value)} required />
                 </div>
               </div>
 
-              <Button type="submit" disabled={guardando || productosSeleccionados.length === 0} className="w-full h-12 bg-orange-600 hover:bg-orange-700 text-white font-black uppercase">
-                {guardando ? 'Guardando...' : 'Crear Promoción'}
-              </Button>
+              <div className="flex gap-2 pt-2">
+                <Button type="submit" disabled={guardando || productosSeleccionados.length === 0} className={`flex-1 text-white font-black h-12 uppercase ${editandoId ? 'bg-blue-600 hover:bg-blue-700' : 'bg-orange-600 hover:bg-orange-700'}`}>
+                  {guardando ? 'Guardando...' : (editandoId ? 'Guardar Cambios' : 'Crear Promoción')}
+                </Button>
+                
+                {editandoId && (
+                  <Button type="button" onClick={cancelarEdicion} className="bg-slate-200 text-slate-600 hover:bg-slate-300 font-bold px-4">
+                    Cancelar
+                  </Button>
+                )}
+              </div>
             </form>
           </div>
         </Card>
