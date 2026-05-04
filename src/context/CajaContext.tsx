@@ -23,13 +23,13 @@ export const CajaProvider = ({ children }: { children: ReactNode }) => {
   const [cajaActual, setCajaActual] = useState<SesionCaja | null>(null);
   const [cargando, setCargando] = useState<boolean>(true);
 
-  // TODO: Cuando hagamos el Login, esto vendrá del token JWT.
-  const USUARIO_ID = 1;
+  
 
   useEffect(() => {
     const verificarEstadoCaja = async () => {
       try {
-        const caja = await apiFetch<SesionCaja>(`/cajas/actual?usuarioId=${USUARIO_ID}`);
+        // Magia del JWT: No hace falta pasarle ?usuarioId=1, el backend lo sabe solo.
+        const caja = await apiFetch<SesionCaja>('/cajas/actual');
         setCajaActual(caja || null); 
       } catch (error) {
         console.error("Error al verificar la caja:", error);
@@ -38,7 +38,6 @@ export const CajaProvider = ({ children }: { children: ReactNode }) => {
         setCargando(false);
       }
     };
-
     verificarEstadoCaja();
   }, []);
 

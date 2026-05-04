@@ -6,14 +6,27 @@ interface FetchOptions extends RequestInit {
 
 export const apiFetch = async <T>(endpoint: string, options: FetchOptions = {}): Promise<T> => {
   const url = `${BASE_URL}${endpoint}`;
+
+  const token = localStorage.getItem('token');
   
-  const headers = {
+  const headers: Record<string, string> = {
     'Content-Type': 'application/json',
-    ...options.headers,
+    ...(options.headers as Record<string, string>),
   };
+
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
 
   try {
     const response = await fetch(url, { ...options, headers });
+
+    if (response.status === 401 || response.status === 403) {
+      localStorage.removeItem('token');
+      localStorage.removeItem('usuario');
+      window.location.href = '/login'; // Redirigimos al login forzosamente
+      throw new Error('Sesión expirada o no autorizada');
+    }
 
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({}));
