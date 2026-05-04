@@ -1,5 +1,6 @@
-import { NavLink, Link } from 'react-router-dom';
-import { LayoutDashboard, ShoppingCart, Package, Wallet, Settings, LogOut, Receipt, ClipboardList, Tag, Gift } from 'lucide-react';
+import { NavLink, Link, useNavigate } from 'react-router-dom';
+import { LayoutDashboard, ShoppingCart, Package, Wallet, Settings, LogOut, Receipt, ClipboardList, Gift } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
 
 interface SidebarProps {
   isOpen: boolean;
@@ -7,6 +8,10 @@ interface SidebarProps {
 }
 
 export const Sidebar = ({ isOpen, setIsOpen }: SidebarProps) => {
+
+  const { logout } = useAuth(); // <-- NUEVO
+  const navigate = useNavigate();
+
   const menuItems = [
     { title: 'Panel de Control', path: '/dashboard', icon: <LayoutDashboard size={18} /> },
     { title: 'Terminal de Ventas', path: '/pos', icon: <ShoppingCart size={18} /> },
@@ -19,6 +24,11 @@ export const Sidebar = ({ isOpen, setIsOpen }: SidebarProps) => {
     { title: 'Control de Caja', path: '/caja', icon: <Wallet size={18} /> },
     
   ];
+
+  const handleLogout = () => {
+    logout(); // Borra el token de localStorage y limpia el estado global
+    navigate('/login'); // Redirige al login
+  };
 
   return (
     <>
@@ -68,7 +78,9 @@ export const Sidebar = ({ isOpen, setIsOpen }: SidebarProps) => {
             <Settings size={18} />
             Configuración
           </Link>
-          <button className="flex items-center gap-3 px-3 py-2 text-red-600 hover:text-red-700 w-full rounded-md hover:bg-red-50 transition-colors text-sm font-bold mt-1">
+          <button
+          onClick={handleLogout}
+           className="flex items-center gap-3 px-3 py-2 text-red-600 hover:text-red-700 w-full rounded-md hover:bg-red-50 transition-colors text-sm font-bold mt-1">
             <LogOut size={18} />
             Cerrar Sesión
           </button>
