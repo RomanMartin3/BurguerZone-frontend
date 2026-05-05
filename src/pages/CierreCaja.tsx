@@ -5,20 +5,21 @@ import { useCaja } from '../context/CajaContext';
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
-import { Lock, AlertCircle, CheckCircle2, DollarSign } from 'lucide-react';
+import { Lock, AlertCircle, CheckCircle2, DollarSign, LogOut } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 
-const CierreCaja = () => {
+export const CierreCaja = () => {
   const { cajaActual, cerrarCajaLocal } = useCaja();
+  const { logout } = useAuth();
   const navigate = useNavigate();
 
   const [montoFisico, setMontoFisico] = useState('');
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  
-  // Guardamos el resultado del backend para mostrar el ticket final
+
+  // Guardamos el resultado detallado que nos manda el backend ahora
   const [ticketCierre, setTicketCierre] = useState<any | null>(null);
 
-  // Seguridad: Si intentan entrar por URL y no hay caja abierta
   if (!cajaActual && !ticketCierre) {
     return (
       <div className="h-full flex items-center justify-center">
@@ -43,12 +44,8 @@ const CierreCaja = () => {
         })
       });
 
-      // Guardamos la respuesta (que trae la diferencia calculada por Java)
       setTicketCierre(response);
-      
-      // DESTRUIMOS LA SESIÓN LOCAL: El sistema queda bloqueado a partir de este milisegundo
-      cerrarCajaLocal();
-
+      cerrarCajaLocal(); // Desvincula la caja en memoria
     } catch (err: any) {
       setError(err.message || "Error al procesar el cierre de caja.");
     } finally {
@@ -57,11 +54,15 @@ const CierreCaja = () => {
   };
 
   const salirDelSistema = () => {
-    // Al ir al dashboard sin caja, el CajaGuard lo pateará a la pantalla de Apertura
     navigate('/dashboard'); 
   };
 
-  // --- VISTA 1: TICKET DE RESULTADO (Cierre Exitoso) ---
+  const cerrarSesionTotal = () => {
+    logout();
+    navigate('/login');
+  };
+
+  // --- VISTA 1: TICKET DE RESULTADO (Detallado) ---
   if (ticketCierre) {
     const diferencia = ticketCierre.diferencia;
     const esFaltante = diferencia < 0;
@@ -71,41 +72,64 @@ const CierreCaja = () => {
     return (
       <div className="h-full flex flex-col items-center justify-center animate-in zoom-in-95 duration-300">
         <Card className="w-full max-w-md p-8 border-slate-200 shadow-2xl flex flex-col items-center text-center">
-          <div className="w-16 h-16 bg-green-100 text-green-600 rounded-full flex items-center justify-center mb-4 shadow-inner">
+          <div className="w-16 h-16 bg-slate-900 text-white rounded-full flex items-center justify-center mb-4 shadow-inner">
             <CheckCircle2 size={32} strokeWidth={3} />
           </div>
-          <h2 className="text-2xl font-black text-slate-900 tracking-tight mb-1">Turno Cerrado</h2>
-          <p className="text-sm font-bold text-slate-500 mb-8 uppercase tracking-widest">
-            Sesión #{ticketCierre.id} finalizada
+          <h2 className="text-2xl font-black text-slate-900 tracking-tight mb-1">Turno Finalizado</h2>
+          <p className="text-sm font-bold text-slate-500 mb-6 uppercase tracking-widest">
+            Sesi n #{ticketCierre.sesionId}
           </p>
 
-          <div className="w-full space-y-3 bg-slate-50 p-4 rounded-lg border border-slate-100 mb-8">
-            <div className="flex justify-between text-sm font-bold">
-              <span className="text-slate-500">Monto Declarado:</span>
-              <span className="text-slate-900">${ticketCierre.montoFinalReal.toFixed(2)}</span>
+          <div className="w-full space-y-2 bg-slate-50 p-5 rounded-lg border border-slate-200 mb-8 text-left">
+            <div className="flex justify-between text-sm">
+              <span className="text-slate-500 font-bold">Fondo Inicial (Apertura):</span>
+              <span className="font-mono text-slate-700">${ticketCierre.montoInicial.toFixed(2)}</span>
+            </div>
+            <div className="flex justify-between text-sm">
+              <span className="text-slate-500 font-bold">Ventas en Efectivo:</span>
+              <span className="font-mono text-slate-700">+ ${ticketCierre.totalVentasEfectivo.toFixed(2)}</span>
             </div>
             
-            <div className="border-t border-slate-200 my-2 pt-2 flex justify-between items-center">
-              <span className="text-xs font-black text-slate-400 uppercase tracking-widest">Resultado de Arqueo</span>
+            <div className="border-t border-slate-300 my-3 pt-3 flex justify-between items-end">
+              <span className="text-xs font-black text-slate-400 uppercase tracking-widest">Sistema Esperaba</span>
+              <span className="font-mono font-black text-lg text-slate-900">${ticketCierre.montoEsperado.toFixed(2)}</span>
+            </div>
+
+            <div className="flex justify-between items-end bg-white p-2 rounded border border-slate-200 mt-2">
+              <span className="text-xs font-black text-slate-400 uppercase tracking-widest">Usted Declar </span>
+              <span className="font-mono font-black text-lg text-slate-900">${ticketCierre.montoFinalInformado.toFixed(2)}</span>
+            </div>
+
+            <div className="mt-4 pt-4 border-t-2 border-dashed border-slate-300 flex justify-between items-center">
+              <span className="text-xs font-black text-slate-500 uppercase tracking-widest">Resultado</span>
               
-              {esPerfecto && <span className="px-2 py-1 bg-green-100 text-green-700 font-black text-xs rounded uppercase">Caja Cuadrada</span>}
-              {esFaltante && <span className="px-2 py-1 bg-red-100 text-red-700 font-black text-xs rounded uppercase">Faltante</span>}
-              {esSobrante && <span className="px-2 py-1 bg-blue-100 text-blue-700 font-black text-xs rounded uppercase">Sobrante</span>}
+              {esPerfecto && <span className="px-3 py-1 bg-green-100 text-green-700 font-black text-xs rounded uppercase">Caja Cuadrada Exacta</span>}
+              
+              {esFaltante && (
+                <div className="text-right">
+                  <span className="px-2 py-1 bg-red-100 text-red-700 font-black text-[10px] rounded uppercase mr-2">Faltante</span>
+                  <span className="text-xl font-black font-mono text-red-600">-${Math.abs(diferencia).toFixed(2)}</span>
+                </div>
+              )}
+              
+              {esSobrante && (
+                <div className="text-right">
+                  <span className="px-2 py-1 bg-blue-100 text-blue-700 font-black text-[10px] rounded uppercase mr-2">Sobrante</span>
+                  <span className="text-xl font-black font-mono text-blue-600">+${Math.abs(diferencia).toFixed(2)}</span>
+                </div>
+              )}
             </div>
-            
-            {!esPerfecto && (
-              <div className="text-right">
-                <span className={`text-2xl font-black font-mono ${esFaltante ? 'text-red-600' : 'text-blue-600'}`}>
-                  {esFaltante ? '-' : '+'}${Math.abs(diferencia).toFixed(2)}
-                </span>
-              </div>
-            )}
           </div>
 
-          <Button onClick={salirDelSistema} className="w-full h-12 text-lg">
-            <Lock size={18} />
-            Bloquear Terminal
-          </Button>
+          <div className="w-full flex gap-3">
+             <Button onClick={salirDelSistema} variant="secondary" className="flex-1 h-12">
+              Ver Reportes
+            </Button>
+            <Button onClick={cerrarSesionTotal} className="flex-1 h-12 bg-slate-900 hover:bg-slate-800 text-white">
+              <LogOut size={18} />
+              Cerrar Sesión
+            </Button>
+          </div>
         </Card>
       </div>
     );
@@ -122,7 +146,7 @@ const CierreCaja = () => {
           </div>
           <h1 className="text-3xl font-black text-slate-900 tracking-tight">Arqueo de Caja</h1>
           <p className="text-sm font-medium text-slate-500 mt-2">
-            Cuente el dinero físico en el cajón e ingrese el total exacto para finalizar su turno.
+            Cuente el dinero f sico en el caj n e ingrese el total exacto para finalizar su turno.
           </p>
         </div>
 
@@ -137,7 +161,7 @@ const CierreCaja = () => {
           <form onSubmit={handleArqueo} className="space-y-6">
             <div className="space-y-2">
               <label className="text-xs font-black text-slate-400 uppercase tracking-widest ml-1">
-                Efectivo Físico Contado ($)
+                Efectivo F sico Contado ($)
               </label>
               <Input
                 type="number"
@@ -146,7 +170,7 @@ const CierreCaja = () => {
                 value={montoFisico}
                 onChange={(e) => setMontoFisico(e.target.value)}
                 placeholder="0.00"
-                className="h-16 text-3xl font-mono font-black text-center text-slate-900 bg-slate-50 focus:bg-white"
+                className="h-16 text-3xl font-mono font-black text-center text-slate-900 bg-slate-50 focus:bg-white border-2 border-slate-200 focus:border-orange-500"
                 autoFocus
               />
             </div>
@@ -154,9 +178,10 @@ const CierreCaja = () => {
             <Button 
               type="submit" 
               disabled={cargando || !montoFisico} 
-              className="w-full h-14 text-lg bg-slate-900 hover:bg-slate-800 text-white shadow-lg"
+              className="w-full h-14 text-lg bg-orange-600 hover:bg-orange-700 text-white shadow-lg shadow-orange-500/30"
             >
-              {cargando ? 'Calculando...' : 'Confirmar y Cerrar Turno'}
+              <Lock size={20} />
+              {cargando ? 'Calculando Arqueo...' : 'Declarar y Cerrar Caja'}
             </Button>
           </form>
         </Card>

@@ -66,6 +66,7 @@ export const Login = () => {
           )}
 
           <form onSubmit={handleLogin} className="space-y-5">
+            {/* INPUTS LIMPIOS SIN PLACEHOLDERS CONFUSOS */}
             <Input 
               label="Correo Electrónico"
               type="email" 

@@ -22,6 +22,11 @@ export const apiFetch = async <T>(endpoint: string, options: FetchOptions = {}):
     const response = await fetch(url, { ...options, headers });
 
     if (response.status === 401 || response.status === 403) {
+
+      if (endpoint.includes('/auth/login')) {
+         throw new Error('El email o la contraseña son incorrectos.');
+      }
+      
       localStorage.removeItem('token');
       localStorage.removeItem('usuario');
       window.location.href = '/login'; // Redirigimos al login forzosamente
