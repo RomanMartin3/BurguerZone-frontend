@@ -11,10 +11,8 @@ import Dashboard from './pages/Dashboard';
 import AperturaCaja from './pages/AperturaCaja';
 import PuntoDeVenta from './pages/PuntoDeVenta';
 import Inventario from './pages/Inventario'; 
-import { Configuracion } from './pages/Configuracion';
 import CierreCaja from './pages/CierreCaja';
 import { HistorialVentas } from './pages/HistorialVentas';
-import { MovimientosStock } from './pages/MovimientosStock';
 import { Promociones } from './pages/Promociones';
 
 // 1. Guardián de Autenticación
@@ -49,9 +47,8 @@ function App() {
             
             <Route element={<MainLayout />}>
               {/* Rutas Administrativas */}
-              <Route path="/configuracion" element={<Configuracion />} />
+              
               <Route path="/historial" element={<HistorialVentas />} />
-              <Route path="/movimientos" element={<MovimientosStock />} />
               <Route path="/inventario" element={<Inventario />} />
               <Route path="/promociones" element={<Promociones />} />
 

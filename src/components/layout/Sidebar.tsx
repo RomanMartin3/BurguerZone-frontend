@@ -18,10 +18,9 @@ export const Sidebar = ({ isOpen, setIsOpen }: SidebarProps) => {
     { title: 'Historial de Ventas', path: '/historial', icon: <Receipt size={18} /> },
     { title: 'Stock & Inventario', path: '/inventario', icon: <Package size={18} /> },
     { title: 'Control de Caja', path: '/caja', icon: <Wallet size={18} /> },
-    { title: 'Movimientos Stock', path: '/movimientos', icon: <ClipboardList size={18} /> },
     { title: 'Promociones', path: '/promociones', icon: <Gift size={18} /> },
     
-    { title: 'Control de Caja', path: '/caja', icon: <Wallet size={18} /> },
+    
     
   ];
 
