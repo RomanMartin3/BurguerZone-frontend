@@ -2,23 +2,22 @@ import { Outlet, useLocation, Link } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
 import { Menu, X, ShoppingCart } from 'lucide-react';
 import { useState, useEffect } from 'react';
-import { useAuth } from '../../context/AuthContext'; // 1. Importamos el contexto
+import { useAuth } from '../../context/AuthContext';
+import { useCaja } from '../../context/CajaContext'; // 1. Importamos el contexto de la caja
 
 export const MainLayout = () => {
   const location = useLocation();
   const isPOS = location.pathname === '/pos';
   const [isSidebarOpen, setIsSidebarOpen] = useState(!isPOS);
   
-  // 2. Traemos al usuario logueado en este momento
   const { usuario } = useAuth(); 
+  const { cajaActual } = useCaja(); // 2. Traemos el estado actual de la caja
 
   useEffect(() => {
     setIsSidebarOpen(!isPOS);
   }, [isPOS]);
 
-  // 3. Calculamos el nombre y las iniciales dinámicamente
   const nombre = usuario?.nombreUsuario || 'Cajero';
-  // Toma la primera letra de cada palabra del nombre (Ej: "Román Martin" -> "RM")
   const iniciales = nombre.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase();
 
   return (
@@ -66,12 +65,20 @@ export const MainLayout = () => {
 
         {/* PERFIL E INDICADORES (Derecha) */}
         <div className="flex items-center gap-3">
-           <div className="flex items-center gap-1.5 px-2 py-1 bg-green-50 rounded border border-green-100 hidden sm:flex">
-              <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
-              <span className="text-[10px] font-bold text-green-700 uppercase">En Línea</span>
-           </div>
+           
+           {/* 3. INDICADOR DINÁMICO DE CAJA */}
+           {cajaActual ? (
+             <div className="flex items-center gap-1.5 px-2 py-1 bg-emerald-50 rounded border border-emerald-200 hidden sm:flex transition-colors">
+                <div className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse"></div>
+                <span className="text-[10px] font-bold text-emerald-700 uppercase tracking-widest">Caja Abierta</span>
+             </div>
+           ) : (
+             <div className="flex items-center gap-1.5 px-2 py-1 bg-red-50 rounded border border-red-200 hidden sm:flex transition-colors">
+                <div className="w-2 h-2 bg-red-500 rounded-full"></div>
+                <span className="text-[10px] font-bold text-red-700 uppercase tracking-widest">Caja Cerrada</span>
+             </div>
+           )}
 
-           {/* AQUÍ APLICAMOS LOS DATOS DINÁMICOS */}
            <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 p-1 rounded-lg">
              <div className="w-7 h-7 bg-orange-100 text-orange-700 rounded-md flex items-center justify-center font-black text-xs">
                {iniciales}
