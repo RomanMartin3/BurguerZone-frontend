@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { apiFetch } from '../../services/api';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
-import { X, Save, AlertCircle } from 'lucide-react';
+import { X, Save, AlertCircle, Smartphone } from 'lucide-react';
 
 interface ProductoFormModalProps {
   isOpen: boolean;
