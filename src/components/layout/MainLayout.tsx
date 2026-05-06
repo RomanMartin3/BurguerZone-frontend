@@ -1,16 +1,25 @@
 import { Outlet, useLocation, Link } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
-import { Menu, X, ShoppingCart } from 'lucide-react'; // FIX: Agregamos la X
+import { Menu, X, ShoppingCart } from 'lucide-react';
 import { useState, useEffect } from 'react';
+import { useAuth } from '../../context/AuthContext'; // 1. Importamos el contexto
 
 export const MainLayout = () => {
   const location = useLocation();
   const isPOS = location.pathname === '/pos';
   const [isSidebarOpen, setIsSidebarOpen] = useState(!isPOS);
+  
+  // 2. Traemos al usuario logueado en este momento
+  const { usuario } = useAuth(); 
 
   useEffect(() => {
     setIsSidebarOpen(!isPOS);
   }, [isPOS]);
+
+  // 3. Calculamos el nombre y las iniciales dinámicamente
+  const nombre = usuario?.nombreUsuario || 'Cajero';
+  // Toma la primera letra de cada palabra del nombre (Ej: "Román Martin" -> "RM")
+  const iniciales = nombre.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase();
 
   return (
     <div className="flex flex-col h-screen bg-slate-50 overflow-hidden">
@@ -25,11 +34,9 @@ export const MainLayout = () => {
             className="w-9 h-9 flex items-center justify-center bg-slate-50 text-slate-600 hover:bg-orange-100 hover:text-orange-600 rounded-md transition-colors relative"
             title="Alternar Menú"
           >
-            {/* Ícono de Menú (Desaparece rotando cuando se abre) */}
             <div className={`absolute transition-all duration-300 transform ${isSidebarOpen ? 'opacity-0 rotate-90 scale-50' : 'opacity-100 rotate-0 scale-100'}`}>
               <Menu size={22} />
             </div>
-            {/* Ícono de Cruz (Aparece rotando cuando se abre) */}
             <div className={`absolute transition-all duration-300 transform ${isSidebarOpen ? 'opacity-100 rotate-0 scale-100' : 'opacity-0 -rotate-90 scale-50'}`}>
               <X size={22} />
             </div>
@@ -63,9 +70,15 @@ export const MainLayout = () => {
               <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
               <span className="text-[10px] font-bold text-green-700 uppercase">En Línea</span>
            </div>
+
+           {/* AQUÍ APLICAMOS LOS DATOS DINÁMICOS */}
            <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 p-1 rounded-lg">
-             <div className="w-7 h-7 bg-orange-100 text-orange-700 rounded-md flex items-center justify-center font-black text-xs">RM</div>
-             <p className="text-xs font-bold text-slate-900 pr-2 hidden sm:block">Román Martin</p>
+             <div className="w-7 h-7 bg-orange-100 text-orange-700 rounded-md flex items-center justify-center font-black text-xs">
+               {iniciales}
+             </div>
+             <p className="text-xs font-bold text-slate-900 pr-2 hidden sm:block">
+               {nombre}
+             </p>
            </div>
         </div>
       </header>
@@ -73,7 +86,7 @@ export const MainLayout = () => {
       {/* CONTENEDOR INFERIOR */}
       <div className="flex flex-1 overflow-hidden relative">
         <Sidebar isOpen={isSidebarOpen} setIsOpen={setIsSidebarOpen} />
-
+        
         {/* MAIN CONTENT */}
         <main 
           className={`flex-1 overflow-auto p-4 lg:p-6 transition-all duration-300 ease-in-out ${
