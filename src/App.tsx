@@ -8,10 +8,9 @@ import { CajaGuard } from './components/layout/CajaGuard';
 // Páginas
 import { Login } from './pages/Login';
 import Dashboard from './pages/Dashboard';
-import AperturaCaja from './pages/AperturaCaja';
 import PuntoDeVenta from './pages/PuntoDeVenta';
 import Inventario from './pages/Inventario'; 
-import { CierreCaja } from './pages/CierreCaja';
+import { GestionCaja } from './pages/GestionCaja';
 import { HistorialVentas } from './pages/HistorialVentas';
 import { Promociones } from './pages/Promociones';
 
@@ -40,9 +39,6 @@ function App() {
           {/* RUTAS PRIVADAS (Requieren estar logueado) */}
           <Route element={<ProtectedApp />}>
             
-            {/* Pantalla independiente de Apertura */}
-            <Route path="/abrir-turno" element={<AperturaCaja />} />
-            
             <Route element={<MainLayout />}>
               {/* RUTAS ADMINISTRATIVAS (NO requieren Caja Abierta) */}
               <Route path="/" element={<Navigate to="/dashboard" replace />} />
@@ -51,10 +47,12 @@ function App() {
               <Route path="/inventario" element={<Inventario />} />
               <Route path="/promociones" element={<Promociones />} />
               
+              {/* EL CENTRO DE CONTROL DE CAJA SIEMPRE ES ACCESIBLE */}
+              <Route path="/caja" element={<GestionCaja />} />
+              
               {/* RUTAS OPERATIVAS (SÍ requieren Caja Abierta) */}
               <Route element={<CajaGuard />}>
                 <Route path="/pos" element={<PuntoDeVenta />} />
-                <Route path="/caja" element={<CierreCaja />} />
               </Route>
             </Route>
 
