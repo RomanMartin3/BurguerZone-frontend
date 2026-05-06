@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom'; // <-- Agregamos Outlet aquí
+import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom';
 import { type ReactNode } from 'react';
 import { CajaProvider } from './context/CajaContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -11,19 +11,16 @@ import Dashboard from './pages/Dashboard';
 import AperturaCaja from './pages/AperturaCaja';
 import PuntoDeVenta from './pages/PuntoDeVenta';
 import Inventario from './pages/Inventario'; 
-import CierreCaja from './pages/CierreCaja';
+import { CierreCaja } from './pages/CierreCaja';
 import { HistorialVentas } from './pages/HistorialVentas';
 import { Promociones } from './pages/Promociones';
 
-// 1. Guardián de Autenticación
 const AuthGuard = ({ children }: { children: ReactNode }) => {
   const { token } = useAuth();
   if (!token) return <Navigate to="/login" replace />;
   return <>{children}</>;
 };
 
-// 2. Envoltorio Protegido (ESTO ERA LO QUE FALTABA)
-// Solo envuelve la aplicación en el CajaProvider si ya pasó el AuthGuard
 const ProtectedApp = () => (
   <AuthGuard>
     <CajaProvider>
@@ -43,19 +40,19 @@ function App() {
           {/* RUTAS PRIVADAS (Requieren estar logueado) */}
           <Route element={<ProtectedApp />}>
             
+            {/* Pantalla independiente de Apertura */}
             <Route path="/abrir-turno" element={<AperturaCaja />} />
             
             <Route element={<MainLayout />}>
-              {/* Rutas Administrativas */}
-              
+              {/* RUTAS ADMINISTRATIVAS (NO requieren Caja Abierta) */}
+              <Route path="/" element={<Navigate to="/dashboard" replace />} />
+              <Route path="/dashboard" element={<Dashboard />} />
               <Route path="/historial" element={<HistorialVentas />} />
               <Route path="/inventario" element={<Inventario />} />
               <Route path="/promociones" element={<Promociones />} />
-
-              {/* Rutas Operativas (Requieren Turno Abierto) */}
+              
+              {/* RUTAS OPERATIVAS (SÍ requieren Caja Abierta) */}
               <Route element={<CajaGuard />}>
-                <Route path="/" element={<Navigate to="/dashboard" replace />} />
-                <Route path="/dashboard" element={<Dashboard />} />
                 <Route path="/pos" element={<PuntoDeVenta />} />
                 <Route path="/caja" element={<CierreCaja />} />
               </Route>

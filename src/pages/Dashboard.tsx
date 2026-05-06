@@ -1,96 +1,247 @@
+import { useState, useEffect } from 'react';
+import { apiFetch } from '../services/api';
 import { Card } from '../components/ui/Card';
-import { Button } from '../components/ui/Button';
-import { TrendingUp, PackageSearch, AlertTriangle, Wallet, ShoppingCart } from 'lucide-react';
+import { 
+  TrendingUp, Wallet, ShoppingCart, AlertTriangle, 
+  Calendar, CreditCard, Activity, PackageX
+} from 'lucide-react';
+import { 
+  AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
+  BarChart, Bar, PieChart, Pie, Cell, Legend
+} from 'recharts';
+import { startOfDay, endOfDay, startOfWeek, startOfMonth, subDays, format } from 'date-fns';
+import { es } from 'date-fns/locale';
 
-const Dashboard = () => {
+// --- Interfaces de Datos ---
+interface Kpis { totalVentas: number; gananciaNeta: number; cantidadVentas: number; ticketPromedio: number; }
+interface TopProd { nombreProducto: string; cantidadVendida: number; totalRecaudado: number; }
+interface MedioPago { tipoPago: string; montoTotal: number; }
+interface Evolucion { periodo: string; total: number; }
+interface Alerta { id: number; nombre: string; stockActual: number; stockMinimoAlerta: number; sku: string; }
+
+// --- Colores para los Gráficos ---
+const COLORS = ['#f97316', '#3b82f6', '#10b981', '#8b5cf6', '#f43f5e'];
+const PAGO_COLORS: Record<string, string> = { 'EFECTIVO': '#10b981', 'MERCADOPAGO': '#0ea5e9', 'DEBITO': '#6366f1', 'CREDITO': '#8b5cf6' };
+
+export const Dashboard = () => {
+  // Filtros de Fecha
+  const [fechaDesde, setFechaDesde] = useState<Date>(startOfDay(new Date()));
+  const [fechaHasta, setFechaHasta] = useState<Date>(endOfDay(new Date()));
+  const [rangoActivo, setRangoActivo] = useState('hoy');
+
+  // Estados de Datos
+  const [kpis, setKpis] = useState<Kpis>({ totalVentas: 0, gananciaNeta: 0, cantidadVentas: 0, ticketPromedio: 0 });
+  const [topProductos, setTopProductos] = useState<TopProd[]>([]);
+  const [mediosPago, setMediosPago] = useState<MedioPago[]>([]);
+  const [evolucion, setEvolucion] = useState<Evolucion[]>([]);
+  const [alertasStock, setAlertasStock] = useState<Alerta[]>([]);
+  const [cargando, setCargando] = useState(true);
+
+  // Formateadores
+  const formatIso = (date: Date) => format(date, "yyyy-MM-dd'T'HH:mm:ss");
+  const formatDinero = (num: number) => new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS' }).format(num || 0);
+
+  // Carga Centralizada (BFF)
+  const cargarDashboard = async () => {
+    setCargando(true);
+    try {
+      const qs = `?desde=${formatIso(fechaDesde)}&hasta=${formatIso(fechaHasta)}`;
+      
+      const [resKpis, resTop, resPagos, resEv, resAlertas] = await Promise.all([
+        apiFetch<Kpis>(`/reportes/kpis${qs}`),
+        apiFetch<TopProd[]>(`/reportes/top-productos${qs}`),
+        apiFetch<MedioPago[]>(`/reportes/medios-pago${qs}`),
+        apiFetch<Evolucion[]>(`/reportes/evolucion${qs}`),
+        apiFetch<Alerta[]>('/reportes/alertas-stock') 
+      ]);
+
+      setKpis(resKpis);
+      setTopProductos(resTop);
+      setMediosPago(resPagos);
+      setEvolucion(resEv);
+      setAlertasStock(resAlertas);
+    } catch (error) {
+      console.error("Error cargando dashboard:", error);
+    } finally {
+      setCargando(false);
+    }
+  };
+
+  useEffect(() => { cargarDashboard(); }, [fechaDesde, fechaHasta]);
+
+  // Manejo de Filtros Rápidos
+  const setFiltroRelativo = (tipo: string) => {
+    const hoy = new Date();
+    setRangoActivo(tipo);
+    if (tipo === 'hoy') { setFechaDesde(startOfDay(hoy)); setFechaHasta(endOfDay(hoy)); }
+    else if (tipo === 'ayer') { setFechaDesde(startOfDay(subDays(hoy, 1))); setFechaHasta(endOfDay(subDays(hoy, 1))); }
+    else if (tipo === 'semana') { setFechaDesde(startOfWeek(hoy, {weekStartsOn: 1})); setFechaHasta(endOfDay(hoy)); }
+    else if (tipo === 'mes') { setFechaDesde(startOfMonth(hoy)); setFechaHasta(endOfDay(hoy)); }
+  };
+
   return (
-    <div className="space-y-6">
-      {/* Título y Acciones Rápidas */}
-      <div className="flex justify-between items-center">
-        <h1 className="text-2xl font-extrabold tracking-tighter text-gray-900">Resumen Operativo</h1>
-        <div className="flex gap-2">
-          <Button variant="secondary">Ver Reportes</Button>
-          <Button>
-            <ShoppingCart size={18} />
-            Nueva Venta (F10)
-          </Button>
+    <div className="flex flex-col space-y-6 h-full animate-in fade-in duration-500">
+      
+      {/* ---------------- HEADER Y FILTROS ---------------- */}
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+        <div>
+          <h1 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
+            <Activity className="text-orange-600" /> Rendimiento del Negocio
+          </h1>
+          <p className="text-sm font-medium text-slate-500">Analíticas en tiempo real basadas en tu facturación.</p>
+        </div>
+        
+        <div className="flex flex-wrap items-center gap-2 bg-slate-50 p-1.5 rounded-lg border border-slate-200">
+          <Calendar size={16} className="text-slate-400 ml-2" />
+          <div className="flex gap-1 border-r border-slate-300 pr-2 mr-1">
+            {['hoy', 'ayer', 'semana', 'mes'].map(rango => (
+              <button 
+                key={rango} onClick={() => setFiltroRelativo(rango)}
+                className={`px-3 py-1.5 text-xs font-bold rounded-md transition-all uppercase tracking-widest ${rangoActivo === rango ? 'bg-white shadow-sm text-orange-600 border border-slate-200' : 'text-slate-500 hover:bg-slate-200/50'}`}
+              >
+                {rango}
+              </button>
+            ))}
+          </div>
+          <div className="flex items-center gap-2 px-2 text-xs font-bold text-slate-600">
+            {format(fechaDesde, "dd MMM", {locale: es})} - {format(fechaHasta, "dd MMM", {locale: es})}
+          </div>
         </div>
       </div>
 
-      {/* Grilla de Métricas */}
+      {/* ---------------- NIVEL 1: KPIS ---------------- */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+        <Card className="flex flex-col justify-center p-5 border-l-4 border-l-orange-500 shadow-sm relative overflow-hidden">
+          <div className="absolute -right-4 -top-4 opacity-5"><TrendingUp size={100} /></div>
+          <span className="text-xs font-bold text-slate-500 uppercase tracking-widest mb-1 flex items-center gap-1.5"><Wallet size={14}/> Ingresos Totales</span>
+          <span className="text-4xl font-black text-slate-900 font-mono tracking-tighter">{formatDinero(kpis.totalVentas)}</span>
+        </Card>
         
-        {/* Card Principal Destacada (Ventas del día) */}
-        <Card className="md:col-span-2 xl:col-span-2 border-l-4 border-l-orange-500 bg-white flex items-center justify-between p-6 shadow-sm">
-          <div>
-            <div className="text-gray-500 text-sm font-extrabold flex items-center gap-2 mb-1 uppercase tracking-wider">
-              <TrendingUp size={16} className="text-orange-500" />
-              VENTAS BRUTAS (HOY)
+        <Card className="flex flex-col justify-center p-5 border-l-4 border-l-emerald-500 shadow-sm relative overflow-hidden">
+          <div className="absolute -right-4 -top-4 opacity-5"><Activity size={100} /></div>
+          <span className="text-xs font-bold text-slate-500 uppercase tracking-widest mb-1 flex items-center gap-1.5"><TrendingUp size={14} className="text-emerald-500"/> Ganancia Neta Estimada</span>
+          <span className="text-4xl font-black text-slate-900 font-mono tracking-tighter">{formatDinero(kpis.gananciaNeta)}</span>
+        </Card>
+
+        <Card className="flex flex-col justify-center p-5 shadow-sm">
+          <span className="text-xs font-bold text-slate-500 uppercase tracking-widest mb-1 flex items-center gap-1.5"><ShoppingCart size={14}/> Operaciones (Tickets)</span>
+          <span className="text-4xl font-black text-slate-900 font-mono tracking-tighter">{kpis.cantidadVentas}</span>
+        </Card>
+
+        <Card className="flex flex-col justify-center p-5 shadow-sm">
+          <span className="text-xs font-bold text-slate-500 uppercase tracking-widest mb-1 flex items-center gap-1.5"><CreditCard size={14}/> Ticket Promedio</span>
+          <span className="text-4xl font-black text-slate-900 font-mono tracking-tighter">{formatDinero(kpis.ticketPromedio)}</span>
+        </Card>
+      </div>
+
+      {/* ---------------- NIVEL 2: GRÁFICOS PRINCIPALES ---------------- */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        
+        {/* Evolución de Ventas */}
+        <Card className="lg:col-span-2 p-5 shadow-sm min-h-[350px] flex flex-col">
+          <h3 className="text-sm font-black text-slate-800 uppercase tracking-widest mb-6">Evolución de Ingresos</h3>
+          {cargando ? <div className="flex-1 bg-slate-100 animate-pulse rounded-lg"></div> : (
+            <div className="flex-1 w-full h-full min-h-[250px]">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={evolucion} margin={{ top: 5, right: 0, left: 0, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="colorTotal" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#f97316" stopOpacity={0.3}/>
+                      <stop offset="95%" stopColor="#f97316" stopOpacity={0}/>
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                  <XAxis dataKey="periodo" tick={{fontSize: 10, fill: '#64748b'}} tickFormatter={(v) => v.split(' ')[1] || v.split('-')[2]} axisLine={false} tickLine={false} />
+                  <YAxis tick={{fontSize: 11, fill: '#64748b'}} tickFormatter={(v) => `$${v/1000}k`} axisLine={false} tickLine={false} />
+                  {/* FIX DE TIPADO: Usamos 'any' para evitar que recharts y TS choquen con el ValueType | NameType */}
+                  <Tooltip formatter={(value: any) => [formatDinero(Number(value)), "Ventas"]} labelStyle={{color: '#0f172a', fontWeight: 'bold'}} contentStyle={{borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)'}} />
+                  <Area type="monotone" dataKey="total" stroke="#f97316" strokeWidth={3} fillOpacity={1} fill="url(#colorTotal)" activeDot={{r: 6, fill: '#f97316', stroke: '#fff', strokeWidth: 2}} />
+                </AreaChart>
+              </ResponsiveContainer>
             </div>
-            <div className="text-5xl font-black text-gray-900 tracking-tighter">$145.780,50</div>
-            <div className="text-sm text-green-600 font-bold mt-1">+12.5% vs. ayer</div>
-          </div>
-          <div className="bg-orange-50 p-4 rounded-full border border-orange-100 shadow-inner">
-            <TrendingUp size={32} className="text-orange-600" />
-          </div>
+          )}
         </Card>
 
-        {/* Caja Actual (Billetera Verde) */}
-        <Card className="flex items-center gap-4 bg-white shadow-sm">
-          <div className="bg-green-50 p-3 rounded-lg border border-green-100 shadow-inner">
-            <Wallet size={24} className="text-green-600" />
-          </div>
-          <div>
-            <div className="text-gray-500 text-xs font-bold uppercase tracking-wider">Efectivo en Caja</div>
-            <div className="text-2xl font-black text-gray-900">$25.300,00</div>
-          </div>
-        </Card>
-
-        {/* Stock Bajo (Alerta Danger) */}
-        <Card status="danger" className="flex items-center gap-4 bg-red-50 shadow-sm border-red-200">
-          <div className="bg-red-100 p-3 rounded-lg border border-red-200 shadow-inner">
-            <AlertTriangle size={24} className="text-red-600" />
-          </div>
-          <div>
-            <div className="text-red-800 text-xs font-bold uppercase tracking-wider">Alertas de Stock</div>
-            <div className="text-2xl font-black text-red-700">12 Productos</div>
-          </div>
+        {/* Medios de Pago */}
+        <Card className="p-5 shadow-sm min-h-[350px] flex flex-col">
+          <h3 className="text-sm font-black text-slate-800 uppercase tracking-widest mb-2">Distribución de Pagos</h3>
+          {cargando ? <div className="flex-1 bg-slate-100 animate-pulse rounded-lg mt-4"></div> : (
+            <div className="flex-1 flex items-center justify-center relative min-h-[250px]">
+              {mediosPago.length === 0 ? <p className="text-slate-400 font-bold text-sm">Sin datos en este rango</p> : (
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie data={mediosPago} dataKey="montoTotal" nameKey="tipoPago" cx="50%" cy="50%" innerRadius={60} outerRadius={80} paddingAngle={5}>
+                      {mediosPago.map((entry, index) => (
+                        <Cell key={`cell-${index}`} fill={PAGO_COLORS[entry.tipoPago] || COLORS[index % COLORS.length]} />
+                      ))}
+                    </Pie>
+                    {/* FIX DE TIPADO */}
+                    <Tooltip formatter={(value: any) => formatDinero(Number(value))} contentStyle={{borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)'}} />
+                    <Legend verticalAlign="bottom" height={36} iconType="circle" wrapperStyle={{fontSize: '11px', fontWeight: 'bold', color: '#475569'}} />
+                  </PieChart>
+                </ResponsiveContainer>
+              )}
+            </div>
+          )}
         </Card>
       </div>
 
-      {/* Sección Inferior */}
-      <div className="grid grid-cols-3 gap-4">
-        <Card className="col-span-2 p-0 shadow-sm">
-          <div className="p-4 border-b border-gray-200 flex justify-between items-center bg-gray-50">
-            <h3 className="font-extrabold text-gray-800 flex items-center gap-2">
-              <PackageSearch size={18} className="text-gray-500" />
-              Últimos Movimientos de Stock
-            </h3>
-            <span className="text-xs text-orange-600 font-bold cursor-pointer hover:underline">Ver todo</span>
-          </div>
-          <div className="p-2 space-y-1 bg-white">
-            {[...Array(5)].map((_, i) => (
-              <div key={i} className="flex justify-between items-center text-sm p-3 hover:bg-gray-50 rounded-md border-b border-gray-100 last:border-0 transition-colors">
-                <span className="text-gray-800 font-bold">Coca Cola 500ml (Pack x6)</span>
-                <span className="text-gray-500 text-xs font-medium">Hace 2 min</span>
-                <span className="font-mono text-red-700 bg-red-50 border border-red-100 px-2 py-0.5 rounded font-bold shadow-sm">-1 u.</span>
-                <span className="text-gray-600 font-bold">Stock: 45 u.</span>
-              </div>
-            ))}
-          </div>
-        </Card>
+      {/* ---------------- NIVEL 3: TOP PRODUCTOS Y ALERTAS ---------------- */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         
-        <Card status="warning" className="shadow-sm bg-orange-50 border-orange-200">
-           <div className="flex items-center gap-2 mb-3">
-              <AlertTriangle size={18} className="text-orange-600" />
-              <h3 className="font-extrabold text-orange-900">REPOSICIÓN CRÍTICA</h3>
-           </div>
-           <div className="text-4xl font-black text-orange-800 tracking-tighter">4</div>
-           <p className="text-sm text-orange-700 font-bold mt-1">Proveedores a contactar hoy</p>
-           {/* Botón secundario adaptado a la tarjeta de advertencia */}
-           <Button className="w-full mt-6 text-xs bg-white text-orange-800 border border-orange-200 hover:bg-orange-100 shadow-sm">Generar Órdenes</Button>
+        {/* Top 10 Productos */}
+        <Card className="lg:col-span-2 p-5 shadow-sm">
+          <h3 className="text-sm font-black text-slate-800 uppercase tracking-widest mb-6">Top Productos Más Vendidos</h3>
+          {cargando ? <div className="h-64 bg-slate-100 animate-pulse rounded-lg"></div> : (
+            <div className="h-64 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={topProductos} layout="vertical" margin={{ top: 0, right: 30, left: 0, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" horizontal={true} vertical={false} stroke="#f1f5f9" />
+                  <XAxis type="number" hide />
+                  <YAxis dataKey="nombreProducto" type="category" width={150} tick={{fontSize: 11, fill: '#334155', fontWeight: 600}} axisLine={false} tickLine={false} />
+                  {/* FIX DE TIPADO */}
+                  <Tooltip cursor={{fill: '#f8fafc'}} formatter={(value: any, name: any) => [name === 'cantidadVendida' ? Number(value) : formatDinero(Number(value)), name === 'cantidadVendida' ? 'Unidades' : 'Recaudado']} contentStyle={{borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)'}} />
+                  <Bar dataKey="cantidadVendida" fill="#3b82f6" radius={[0, 4, 4, 0]} barSize={20} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </Card>
+
+        {/* Alertas de Stock (Crítico) */}
+        <Card className="p-0 shadow-sm flex flex-col border-red-200">
+          <div className="bg-red-50 p-4 border-b border-red-100 flex items-center gap-2 rounded-t-xl">
+            <PackageX className="text-red-600" size={20} />
+            <h3 className="text-sm font-black text-red-800 uppercase tracking-widest">Atención: Stock Bajo</h3>
+            <span className="ml-auto bg-red-600 text-white text-[10px] font-black px-2 py-0.5 rounded-full">{alertasStock.length}</span>
+          </div>
+          <div className="overflow-y-auto max-h-64 p-2">
+            {cargando ? <div className="p-4 text-center text-sm text-slate-400 font-bold">Verificando stock...</div> : 
+             alertasStock.length === 0 ? (
+               <div className="p-8 text-center text-emerald-600 font-bold text-sm flex flex-col items-center gap-2">
+                 <AlertTriangle size={24} className="opacity-50" />
+                 Stock saludable. No hay alertas.
+               </div>
+             ) : (
+               <div className="space-y-1">
+                 {alertasStock.map(alerta => (
+                   <div key={alerta.id} className="flex justify-between items-center p-3 bg-white hover:bg-slate-50 rounded-lg border border-slate-100 transition-colors">
+                     <div className="overflow-hidden">
+                       <p className="text-sm font-bold text-slate-900 truncate">{alerta.nombre}</p>
+                       <p className="text-[10px] font-mono text-slate-400">SKU: {alerta.sku || 'N/A'}</p>
+                     </div>
+                     <div className="text-right pl-3">
+                       <span className="text-lg font-black font-mono text-red-600 leading-none">{alerta.stockActual}</span>
+                       <p className="text-[9px] font-bold text-slate-500 uppercase tracking-widest">Min: {alerta.stockMinimoAlerta}</p>
+                     </div>
+                   </div>
+                 ))}
+               </div>
+             )}
+          </div>
         </Card>
       </div>
+
     </div>
   );
 };
