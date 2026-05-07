@@ -4,6 +4,8 @@ import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { Tag, Search, Calendar, Trash2, X, ToggleRight, ToggleLeft, Edit2 } from 'lucide-react';
+import { toast } from 'sonner';
+import { ConfirmModal } from '../components/ui/ConfirmModal';
 
 export const Promociones = () => {
   
@@ -23,6 +25,8 @@ export const Promociones = () => {
   
   // ESTADO DE EDICIÓN
   const [editandoId, setEditandoId] = useState<number | null>(null);
+  const [isBorrarModalOpen, setIsBorrarModalOpen] = useState(false);
+  const [idABorrar, setIdABorrar] = useState<number | null>(null);
 
   // Formulario
   const [nombre, setNombre] = useState('');
@@ -125,30 +129,35 @@ export const Promociones = () => {
     try {
       if (editandoId) {
         await apiFetch(`/promociones/${editandoId}`, { method: 'PUT', body: JSON.stringify(payload) });
-        alert("Promoción actualizada");
+        toast.success("Promoción actualizada");
       } else {
         await apiFetch('/promociones', { method: 'POST', body: JSON.stringify(payload) });
-        alert("Promoción creada");
+        toast.success("Promoción creada correctamente");
       }
       cancelarEdicion();
       cargarPromociones();
-    } catch (error: any) { alert(error.message); } finally { setGuardando(false); }
+    } catch (error: any) { toast.error(error.message); } finally { setGuardando(false); }
   };
 
   const handleToggle = async (id: number) => {
     try {
       await apiFetch(`/promociones/${id}/toggle`, { method: 'PATCH' });
       cargarPromociones();
-    } catch (error) { alert("Error al cambiar estado"); }
+    } catch (error) { toast.error("Error al cambiar estado"); }
   };
 
-  const handleBorrarReal = async (id: number) => {
-    if(!window.confirm("¿Eliminar permanentemente de la base de datos?")) return;
-    try {
-      await apiFetch(`/promociones/${id}`, { method: 'DELETE' });
-      cargarPromociones();
-    } catch (error) { alert("Error al eliminar"); }
-  };
+  const confirmarEliminacion = async () => {
+  if (!idABorrar) return;
+  try {
+    await apiFetch(`/promociones/${idABorrar}`, { method: 'DELETE' });
+    toast.success("Campaña eliminada definitivamente");
+    cargarPromociones();
+  } catch (error) {
+    toast.error("Error al eliminar la promoción");
+  } finally {
+    setIsBorrarModalOpen(false);
+  }
+};
 
   return (
     <div className="flex flex-col h-full animate-in fade-in duration-300">
@@ -186,8 +195,8 @@ export const Promociones = () => {
                     <button onClick={() => prepararEdicion(promo)} className="text-slate-400 hover:text-blue-600 p-1" title="Editar">
                       <Edit2 size={16} />
                     </button>
-                    <button onClick={() => handleBorrarReal(promo.id)} className="text-slate-400 hover:text-red-600 p-1" title="Eliminar definitivamente">
-                      <Trash2 size={16} />
+                    <button onClick={() => { setIdABorrar(promo.id); setIsBorrarModalOpen(true); }} className="text-slate-400 hover:text-red-600 p-1" title="Eliminar definitivamente">
+                       <Trash2 size={16} />
                     </button>
                   </div>
                 </div>
@@ -325,6 +334,14 @@ export const Promociones = () => {
           </div>
         </Card>
       </div>
+      <ConfirmModal
+        isOpen={isBorrarModalOpen}
+        onClose={() => setIsBorrarModalOpen(false)}
+        onConfirm={confirmarEliminacion}
+        titulo="¿Eliminar promoción?"
+        mensaje="Esta acción borrará la campaña de forma permanente."
+        textoConfirmar="Eliminar ahora"
+      />
     </div>
   );
 };

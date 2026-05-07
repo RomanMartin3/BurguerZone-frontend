@@ -4,6 +4,8 @@ import { Card } from '../ui/Card';
 import { Button } from '../ui/Button';
 import { Search, Plus, Edit2, Trash2 } from 'lucide-react';
 import { ProductoFormModal } from './ProductoFormModal';
+import { toast } from 'sonner';
+import { ConfirmModal } from '../ui/ConfirmModal';
 
 export const TabProductos = () => {
   const [productos, setProductos] = useState<any[]>([]);
@@ -11,6 +13,8 @@ export const TabProductos = () => {
   const [cargando, setCargando] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [productoEditando, setProductoEditando] = useState<any | null>(null);
+  const [isBorrarModalOpen, setIsBorrarModalOpen] = useState(false);
+const [productoIdABorrar, setProductoIdABorrar] = useState<number | null>(null);
 
   const cargarProductos = async () => {
     setCargando(true);
@@ -26,14 +30,22 @@ export const TabProductos = () => {
 
   useEffect(() => { cargarProductos(); }, []);
 
-  const handleEliminar = async (id: number, nombre: string) => {
-    if (!window.confirm(`¿Es seguro de eliminar "${nombre}"?`)) return;
-    try {
-      await apiFetch(`/productos/${id}`, { method: 'DELETE' });
-      cargarProductos();
-    } catch (error) {
-      alert("Error al eliminar el producto");
-    }
+  
+  const confirmarEliminacion = async () => {
+  if (!productoIdABorrar) return;
+  try {
+    await apiFetch(`/productos/${productoIdABorrar}`, { method: 'DELETE' });
+    toast.success("Producto eliminado del inventario");
+    cargarProductos(); // O como se llame tu función que recarga la tabla
+  } catch (error: any) {
+    toast.error(error.message || "Error al eliminar el producto");
+  } finally {
+    setIsBorrarModalOpen(false);
+  }
+};
+const prepararEliminar = (id: number) => {
+    setProductoIdABorrar(id);
+    setIsBorrarModalOpen(true);
   };
 
   const getAbreviaturaUnidad = (unidad: string) => {
@@ -108,7 +120,7 @@ export const TabProductos = () => {
                     <td className="px-6 py-3 text-center">
                       <div className="flex justify-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
                         <button onClick={() => abrirModalEdicion(producto)} className="p-1.5 text-slate-400 hover:text-orange-600 rounded"><Edit2 size={16} /></button>
-                        <button onClick={() => handleEliminar(producto.id, producto.nombre)} className="p-1.5 text-slate-400 hover:text-red-600 rounded"><Trash2 size={16} /></button>
+                        <button onClick={() =>prepararEliminar(producto.id)} className="p-1.5 text-slate-400 hover:text-red-600 rounded"><Trash2 size={16} /></button>
                       </div>
                     </td>
                   </tr>
@@ -119,6 +131,14 @@ export const TabProductos = () => {
         </div>
       </Card>
       <ProductoFormModal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} onGuardado={cargarProductos} productoAEditar={productoEditando} />
+        <ConfirmModal
+        isOpen={isBorrarModalOpen}
+        onClose={() => setIsBorrarModalOpen(false)}
+        onConfirm={confirmarEliminacion}
+        titulo="¿Eliminar producto?"
+        mensaje="Esta acción borrará el producto del catálogo permanentemente. ¿Estás seguro?"
+        textoConfirmar="Sí, eliminar"
+      />
     </div>
   );
 };

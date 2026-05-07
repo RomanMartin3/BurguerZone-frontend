@@ -5,6 +5,7 @@ import { useCaja, type SesionCaja } from '../context/CajaContext';
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
+import { toast } from 'sonner';
 import { 
   Lock, AlertCircle, CheckCircle2, DollarSign, Wallet, ShieldCheck, 
   Clock, ArrowRight, History, Activity 
@@ -77,9 +78,11 @@ export const GestionCaja = () => {
         body: JSON.stringify({ usuarioId: 0, negocioId: 0, montoInicial: Number(monto) })
       });
       setearCajaAbierta(sesionCaja);
+      toast.success("Caja abierta. ¡Buen turno!");
       navigate('/pos');
     } catch (err: any) {
-      setError(err.message || "Error al abrir la caja.");
+      toast.error("Error al abrir la caja.");
+      
     } finally {
       setCargando(false);
     }

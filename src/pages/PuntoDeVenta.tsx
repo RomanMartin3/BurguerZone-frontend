@@ -49,6 +49,8 @@ const PuntoDeVenta = () => {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const procesandoEscaneoRef = useRef(false);
 
+  
+
 
   useEffect(() => {
     localStorage.setItem('carrito_pos', JSON.stringify(carrito));
@@ -214,19 +216,33 @@ const PuntoDeVenta = () => {
   };
 
   const modificarCantidad = (productoId: number, delta: number) => {
-    setCarrito(prev => prev.map(item => item.producto.id === productoId ? { ...item, cantidad: Math.max(1, item.cantidad + delta) } : item));
-    searchInputRef.current?.focus();
-  };
+  setCarrito(prev => prev.map(item => {
+    if (item.producto.id === productoId) {
+      if (item.cantidad + delta < 1) {
+        toast.warning("La cantidad mínima es 1"); // <-- AGREGA ESTE AVISO
+        return item;
+      }
+      return { ...item, cantidad: item.cantidad + delta };
+    }
+    return item;
+  }));
+  searchInputRef.current?.focus();
+};
 
   const eliminarDelCarrito = (id: number) => {
     setCarrito(prev => prev.filter(item => item.producto.id !== id));
     searchInputRef.current?.focus();
+    toast.info("Producto eliminado");
   };
 
 const vaciarCarrito = () => {
     setCarrito([]); 
-    searchInputRef.current?.focus();
+    setIsVaciarModalOpen(false);
     toast.info("Venta cancelada, carrito vacío");
+
+    setTimeout(() => {
+      searchInputRef.current?.focus();
+    }, 100);
   };
 
   const confirmarVenta = async (metodoPago: string) => {

@@ -3,6 +3,7 @@ import { apiFetch } from '../../services/api';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
 import { X, Save, AlertCircle, Smartphone } from 'lucide-react';
+import { toast } from 'sonner';
 
 interface ProductoFormModalProps {
   isOpen: boolean;
@@ -14,7 +15,7 @@ interface ProductoFormModalProps {
 export const ProductoFormModal = ({ isOpen, onClose, onGuardado, productoAEditar }: ProductoFormModalProps) => {
   
   const [cargando, setCargando] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  
 
   const [categorias, setCategorias] = useState<any[]>([]);
   const [proveedores, setProveedores] = useState<any[]>([]);
@@ -37,8 +38,12 @@ export const ProductoFormModal = ({ isOpen, onClose, onGuardado, productoAEditar
 
   useEffect(() => {
     if (isOpen) {
-      apiFetch<any[]>(`/categorias`).then(setCategorias).catch(() => {});
-      apiFetch<any[]>(`/proveedores`).then(setProveedores).catch(() => {});
+      apiFetch<any[]>(`/categorias`).then(setCategorias).catch(() => {
+        toast.error("Error al cargar categorías"); // <-- Agregado
+      });
+      apiFetch<any[]>(`/proveedores`).then(setProveedores).catch(() => {
+        toast.error("Error al cargar proveedores"); // <-- Agregado
+      });
     }
   }, [isOpen]);
 
@@ -72,7 +77,7 @@ export const ProductoFormModal = ({ isOpen, onClose, onGuardado, productoAEditar
         categoriaId: '', proveedorId: '', unidadMedida: 'UNIDAD'
       });
     }
-    setError(null);
+    
   }, [productoAEditar, isOpen]);
 
   useEffect(() => {
@@ -87,14 +92,14 @@ export const ProductoFormModal = ({ isOpen, onClose, onGuardado, productoAEditar
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setCargando(true);
-    setError(null);
+    
 
     const payload = {
-      id: productoAEditar?.id || null,
+      id: productoAEditar?.id || null, // Si hay ID, Spring Boot hará un UPDATE automáticamente
       nombre: formData.nombre,
       descripcion: formData.descripcion, 
       sku: formData.sku,
-      codigoBarra: formData.codigoBarra, // Lo mandamos separado al backend
+      codigoBarra: formData.codigoBarra,
       costoActual: Number(formData.costoActual),
       margenGanancia: Number(formData.margenGanancia),
       precioVentaActual: Number(formData.precioVentaActual),
@@ -107,14 +112,25 @@ export const ProductoFormModal = ({ isOpen, onClose, onGuardado, productoAEditar
     };
 
     try {
+      // Usamos EXACTAMENTE tu ruta original que hace el Upsert
       await apiFetch('/productos', {
         method: 'POST',
         body: JSON.stringify(payload)
       });
+      
+      // Lanzamos el toast correcto dependiendo de si estábamos editando o creando
+      if (productoAEditar) {
+        toast.success('Producto actualizado correctamente');
+      } else {
+        toast.success('Nuevo producto registrado en el inventario');
+      }
+      
       onGuardado();
       onClose();
     } catch (err: any) {
-      setError(err.message || "Error al guardar el producto");
+      const msjError = err.message || "Error al guardar el producto";
+      
+      toast.error(msjError);
     } finally {
       setCargando(false);
     }
@@ -151,12 +167,8 @@ export const ProductoFormModal = ({ isOpen, onClose, onGuardado, productoAEditar
         </div>
 
         <div className="flex-1 overflow-y-auto p-6">
-          {error && (
-            <div className="mb-6 p-3 bg-red-50 border border-red-200 text-red-700 text-sm font-bold rounded-md flex items-start gap-2">
-              <AlertCircle size={18} className="shrink-0 mt-0.5" />
-              <span>{error}</span>
-            </div>
-          )}
+          
+        
 
           <form id="producto-form" onSubmit={handleSubmit} className="space-y-5">
             <div>

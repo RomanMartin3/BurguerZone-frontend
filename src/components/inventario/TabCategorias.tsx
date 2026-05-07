@@ -4,11 +4,15 @@ import { Card } from '../ui/Card';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
 import { Edit2, Trash2, Save } from 'lucide-react';
+import { toast } from 'sonner';
+import { ConfirmModal } from '../ui/ConfirmModal';
 
 export const TabCategorias = () => {
   const [categorias, setCategorias] = useState<any[]>([]);
   const [cargando, setCargando] = useState(true);
   const [formData, setFormData] = useState({ id: null, nombre: '' });
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [catId, setCatId] = useState<number | null>(null);
 
   const cargar = async () => { setCargando(true); try { setCategorias(await apiFetch('/categorias')); } finally { setCargando(false); } };
   useEffect(() => { cargar(); }, []);
@@ -17,15 +21,28 @@ export const TabCategorias = () => {
     e.preventDefault();
     try { 
       await apiFetch('/categorias', { method: 'POST', body: JSON.stringify(formData) }); 
+      toast.success(formData.id ? "Categoría actualizada" : "Categoría creada"); 
       setFormData({ id: null, nombre: '' }); 
       cargar(); 
-    } catch { alert("Error al guardar"); }
+    } catch { toast.error("No se pudo guardar la categoría"); }
   };
 
-  const handleEliminar = async (id: number) => {
-    if(!window.confirm("¿Eliminar esta categoría?")) return;
-    try { await apiFetch(`/categorias/${id}`, { method: 'DELETE' }); cargar(); } 
-    catch (err: any) { alert(err.message); }
+  const handleEliminar = (id: number) => {
+  setCatId(id); // Guardas el ID
+  setIsModalOpen(true); // Abres el ConfirmModal
+};
+const ejecutarEliminar = async () => {
+    if (!catId) return;
+    try {
+      await apiFetch(`/categorias/${catId}`, { method: 'DELETE' });
+      toast.success("Categoría eliminada");
+      cargar();
+    } catch (err: any) {
+      toast.error(err.message || "Error al eliminar la categoría");
+    } finally {
+      setIsModalOpen(false);
+      setCatId(null);
+    }
   };
 
   return (
@@ -65,6 +82,14 @@ export const TabCategorias = () => {
           </div>
         </form>
       </Card>
+      <ConfirmModal 
+        isOpen={isModalOpen} 
+        onClose={() => setIsModalOpen(false)} 
+        onConfirm={ejecutarEliminar}
+        titulo="¿Eliminar Categoría?"
+        mensaje="Si eliminas esta categoría, asegúrate de que no haya productos usándola o podrían quedar sin categoría asignada."
+        textoConfirmar="Sí, eliminar"
+      />
     </div>
   );
 };

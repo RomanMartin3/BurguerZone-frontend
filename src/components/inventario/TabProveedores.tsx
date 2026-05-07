@@ -4,26 +4,42 @@ import { Card } from '../ui/Card';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
 import { Edit2, Trash2, Save } from 'lucide-react';
+import { toast } from 'sonner';
+import { ConfirmModal } from '../ui/ConfirmModal';
 
 export const TabProveedores = () => {
   const [proveedores, setProveedores] = useState<any[]>([]);
   const [cargando, setCargando] = useState(true);
   const [formData, setFormData] = useState({ id: null, nombre: '', telefono: '' });
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [provId, setProvId] = useState<number | null>(null);
 
   const cargar = async () => { setCargando(true); try { setProveedores(await apiFetch('/proveedores')); } finally { setCargando(false); } };
   useEffect(() => { cargar(); }, []);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    try { await apiFetch('/proveedores', { method: 'POST', body: JSON.stringify(formData) }); setFormData({ id: null, nombre: '', telefono: '' }); cargar(); } 
-    catch { alert("Error al guardar"); }
+    try { await apiFetch('/proveedores', { method: 'POST', body: JSON.stringify(formData) }); 
+    toast.success("Proveedor guardado correctamente"); 
+    setFormData({ id: null, nombre: '', telefono: '' }); cargar(); } 
+    catch { toast.error("Error al guardar proveedor"); }
+  };
+  const handleEliminar = (id: number) => {
+    setProvId(id);         // Guardamos el ID del proveedor a eliminar
+    setIsModalOpen(true);  // Abrimos el modal de confirmación
   };
 
-  const handleEliminar = async (id: number) => {
-    if(!window.confirm("¿Eliminar este proveedor?")) return;
-    try { await apiFetch(`/proveedores/${id}`, { method: 'DELETE' }); cargar(); } 
-    catch (err: any) { alert(err.message); }
-  };
+  const ejecutarEliminar = async () => {
+  try {
+    await apiFetch(`/proveedores/${provId}`, { method: 'DELETE' });
+    toast.success("Proveedor eliminado");
+    cargar();
+  } catch (err: any) {
+    toast.error(err.message || "Error al eliminar");
+  } finally {
+    setIsModalOpen(false);
+  }
+};
 
   return (
     <div className="flex gap-6 h-full animate-in fade-in duration-300">
@@ -65,6 +81,14 @@ export const TabProveedores = () => {
           </div>
         </form>
       </Card>
+      <ConfirmModal 
+         isOpen={isModalOpen} 
+        onClose={() => setIsModalOpen(false)} 
+        onConfirm={ejecutarEliminar}
+        titulo="¿Eliminar Proveedor?"
+        mensaje="Se perderá el vínculo con los productos asociados."
+      />
+
     </div>
   );
 };
