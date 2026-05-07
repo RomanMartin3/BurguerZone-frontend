@@ -6,7 +6,7 @@ import { Input } from '../components/ui/Input';
 import { Tag, Search, Calendar, Trash2, X, ToggleRight, ToggleLeft, Edit2 } from 'lucide-react';
 
 export const Promociones = () => {
-  const NEGOCIO_ID = 1;
+  
   const [promociones, setPromociones] = useState<any[]>([]);
   const [cargandoLista, setCargandoLista] = useState(true);
 
@@ -40,7 +40,7 @@ export const Promociones = () => {
   const cargarPromociones = async () => {
     setCargandoLista(true);
     try {
-      const data = await apiFetch<any[]>(`/promociones?negocioId=${NEGOCIO_ID}`);
+      const data = await apiFetch<any[]>(`/promociones`);
       setPromociones(data);
     } catch (error) { console.error(error); } finally { setCargandoLista(false); }
   };
@@ -54,7 +54,7 @@ export const Promociones = () => {
     searchTimeoutRef.current = setTimeout(async () => {
       setBuscando(true);
       try {
-        const prods = await apiFetch<any[]>(`/productos/search?query=${query}&negocioId=${NEGOCIO_ID}`);
+        const prods = await apiFetch<any[]>(`/productos/search?query=${query}`);
         setResultados(prods);
       } catch (error) { console.error(error); } finally { setBuscando(false); }
     }, 300);
@@ -114,7 +114,6 @@ export const Promociones = () => {
     setGuardando(true);
 
     const payload = {
-      negocioId: NEGOCIO_ID,
       nombre,
       tipoDescuento,
       valorDescuento: Number(valorDescuento),

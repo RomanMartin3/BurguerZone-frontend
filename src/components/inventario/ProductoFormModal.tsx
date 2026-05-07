@@ -12,7 +12,7 @@ interface ProductoFormModalProps {
 }
 
 export const ProductoFormModal = ({ isOpen, onClose, onGuardado, productoAEditar }: ProductoFormModalProps) => {
-  const NEGOCIO_ID = 1; 
+  
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -37,8 +37,8 @@ export const ProductoFormModal = ({ isOpen, onClose, onGuardado, productoAEditar
 
   useEffect(() => {
     if (isOpen) {
-      apiFetch<any[]>(`/categorias?negocioId=${NEGOCIO_ID}`).then(setCategorias).catch(() => {});
-      apiFetch<any[]>(`/proveedores?negocioId=${NEGOCIO_ID}`).then(setProveedores).catch(() => {});
+      apiFetch<any[]>(`/categorias`).then(setCategorias).catch(() => {});
+      apiFetch<any[]>(`/proveedores`).then(setProveedores).catch(() => {});
     }
   }, [isOpen]);
 
@@ -91,7 +91,6 @@ export const ProductoFormModal = ({ isOpen, onClose, onGuardado, productoAEditar
 
     const payload = {
       id: productoAEditar?.id || null,
-      negocioId: NEGOCIO_ID,
       nombre: formData.nombre,
       descripcion: formData.descripcion, 
       sku: formData.sku,

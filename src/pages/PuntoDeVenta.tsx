@@ -45,14 +45,14 @@ const PuntoDeVenta = () => {
 
   const searchInputRef = useRef<HTMLInputElement>(null);
   const procesandoEscaneoRef = useRef(false);
-  const NEGOCIO_ID = 1;
+
 
   useEffect(() => {
     localStorage.setItem('carrito_pos', JSON.stringify(carrito));
   }, [carrito]);
 
   useEffect(() => {
-    apiFetch<any[]>(`/promociones?negocioId=${NEGOCIO_ID}`).then(setPromocionesActivas).catch(console.error);
+    apiFetch<any[]>(`/promociones`).then(setPromocionesActivas).catch(console.error);
   }, []);
 
   useEffect(() => {
@@ -166,7 +166,7 @@ const PuntoDeVenta = () => {
       if (procesandoEscaneoRef.current) return;
       setCargandoBusqueda(true);
       try {
-        setResultadosMultiples(await apiFetch<Producto[]>(`/productos/search?query=${queryLimpia}&negocioId=${NEGOCIO_ID}`));
+        setResultadosMultiples(await apiFetch<Producto[]>(`/productos/search?query=${queryLimpia}`));
         setIndiceSeleccionado(-1);
       } catch (error) { console.error(error); } finally { setCargandoBusqueda(false); }
     }, 250);
@@ -190,7 +190,7 @@ const PuntoDeVenta = () => {
     procesandoEscaneoRef.current = true;
     setCargandoBusqueda(true);
     try {
-      const productos = await apiFetch<Producto[]>(`/productos/search?query=${queryExacta}&negocioId=${NEGOCIO_ID}`);
+      const productos = await apiFetch<Producto[]>(`/productos/search?query=${queryExacta}`);
       if (productos.length === 1) agregarAlCarrito(productos[0]);
       else if (productos.length > 1) { setResultadosMultiples(productos); setIndiceSeleccionado(0); }
       else { setBusqueda(''); if (searchInputRef.current) searchInputRef.current.value = ''; }
@@ -233,7 +233,7 @@ const PuntoDeVenta = () => {
       const response = await apiFetch<any>('/ventas', {
         method: 'POST',
         body: JSON.stringify({
-          negocioId: NEGOCIO_ID, sesionCajaId: cajaActual.id, totalEsperado: totalVenta,
+         sesionCajaId: cajaActual.id, totalEsperado: totalVenta,
           items: carrito.map(item => ({ productoId: item.producto.id, cantidad: item.cantidad })),
           pagos: [{ tipoPago: metodoPago, monto: totalVenta }]
         })
