@@ -13,6 +13,7 @@ import Inventario from './pages/Inventario';
 import { GestionCaja } from './pages/GestionCaja';
 import { HistorialVentas } from './pages/HistorialVentas';
 import { Promociones } from './pages/Promociones';
+import { Toaster } from 'sonner';
 
 const AuthGuard = ({ children }: { children: ReactNode }) => {
   const { token } = useAuth();
@@ -31,6 +32,14 @@ const ProtectedApp = () => (
 function App() {
   return (
     <BrowserRouter>
+
+    <Toaster 
+        position="top-center" 
+        richColors 
+        toastOptions={{
+          style: { borderRadius: '12px', padding: '16px', fontWeight: 'bold' }
+        }} 
+      />
       <AuthProvider>
         <Routes>
           {/* RUTA PÚBLICA */}

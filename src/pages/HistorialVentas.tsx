@@ -2,10 +2,9 @@ import { useState, useEffect } from 'react';
 import { apiFetch } from '../services/api';
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
-import { Receipt, Search, AlertCircle, Ban, Clock } from 'lucide-react';
+import { Receipt, Search, Ban, Clock } from 'lucide-react';
 
 export const HistorialVentas = () => {
-  const NEGOCIO_ID = 1;
   const [ventas, setVentas] = useState<any[]>([]);
   const [cargando, setCargando] = useState(true);
   const [busqueda, setBusqueda] = useState('');
@@ -17,7 +16,7 @@ export const HistorialVentas = () => {
     setCargando(true);
     try {
       // Para el MVP traemos las de hoy por defecto (el backend lo maneja si no mandamos fecha)
-      const data = await apiFetch<any[]>(`/ventas?negocioId=${NEGOCIO_ID}`);
+      const data = await apiFetch<any[]>(`/ventas`);
       // Las ordenamos de más nueva a más vieja
       setVentas(data.sort((a, b) => b.id - a.id));
     } catch (error) {

@@ -5,6 +5,8 @@ import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { ShoppingCart, Search, Trash2, Plus, Minus, CreditCard, PackageOpen, Tag, X } from 'lucide-react';
 import { CobroModal } from '../components/pos/CobroModal';
+import { toast } from 'sonner';
+import { ConfirmModal } from '../components/ui/ConfirmModal';
 
 interface Producto {
   id: number;
@@ -42,6 +44,7 @@ const PuntoDeVenta = () => {
   
   // Estado del Modal (separado)
   const [isCobroModalOpen, setIsCobroModalOpen] = useState(false);
+  const [isVaciarModalOpen, setIsVaciarModalOpen] = useState(false);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
   const procesandoEscaneoRef = useRef(false);
@@ -220,10 +223,10 @@ const PuntoDeVenta = () => {
     searchInputRef.current?.focus();
   };
 
-  const vaciarCarrito = () => {
-    if(window.confirm('¿Seguro que deseas vaciar toda la venta actual?')) {
-      setCarrito([]); searchInputRef.current?.focus();
-    }
+const vaciarCarrito = () => {
+    setCarrito([]); 
+    searchInputRef.current?.focus();
+    toast.info("Venta cancelada, carrito vacío");
   };
 
   const confirmarVenta = async (metodoPago: string) => {
@@ -233,13 +236,17 @@ const PuntoDeVenta = () => {
       const response = await apiFetch<any>('/ventas', {
         method: 'POST',
         body: JSON.stringify({
-         sesionCajaId: cajaActual.id, totalEsperado: totalVenta,
+          sesionCajaId: cajaActual.id, totalEsperado: totalVenta,
           items: carrito.map(item => ({ productoId: item.producto.id, cantidad: item.cantidad })),
           pagos: [{ tipoPago: metodoPago, monto: totalVenta }]
         })
       });
-      setCarrito([]); setIsCobroModalOpen(false);
-    } catch (error) { alert("Error al procesar la venta"); } 
+      setCarrito([]); 
+      setIsCobroModalOpen(false);
+      toast.success(`Venta #${response.id} procesada exitosamente`); // <-- TOAST PREMIUM
+    } catch (error) { 
+      toast.error("Error al procesar la venta. Intente nuevamente."); // <-- TOAST ERROR
+    } 
     finally { setCargandoCobro(false); setTimeout(() => searchInputRef.current?.focus(), 100); }
   };
 
@@ -296,7 +303,7 @@ const PuntoDeVenta = () => {
             {/* BOTÓN VACIAR CARRITO (Aesthetic & Prominente) */}
             {carrito.length > 0 && (
               <button 
-                onClick={vaciarCarrito} 
+                onClick={() => setIsVaciarModalOpen(true)}
                 title="Vaciar Carrito"
                 className="absolute right-3 top-1/2 -translate-y-1/2 p-2 bg-red-50 text-red-500 hover:bg-red-500 hover:text-white rounded-md transition-all shadow-sm"
               >
@@ -323,9 +330,9 @@ const PuntoDeVenta = () => {
                     <span className={`font-mono font-bold ${item.promoNombre ? 'text-orange-600' : 'text-slate-500'}`}>${item.precioCobrado.toFixed(2)}</span>
                   </div>
                   <div className="col-span-3 flex justify-center items-center gap-1">
-                    <button onClick={() => modificarCantidad(item.producto.id, -1)} className="p-1.5 bg-slate-100 text-slate-600 hover:bg-orange-100 hover:text-orange-600 rounded-md transition-colors active:scale-95 shadow-sm"><Minus size={16} strokeWidth={3} /></button>
-                    <span className="w-10 text-center font-black text-slate-900 text-xl">{item.cantidad}</span>
-                    <button onClick={() => modificarCantidad(item.producto.id, 1)} className="p-1.5 bg-slate-100 text-slate-600 hover:bg-orange-100 hover:text-orange-600 rounded-md transition-colors active:scale-95 shadow-sm"><Plus size={16} strokeWidth={3} /></button>
+                    <button onClick={() => modificarCantidad(item.producto.id, -1)} className="w-10 h-10 flex items-center justify-center bg-slate-100 text-slate-600 hover:bg-orange-100 hover:text-orange-600 rounded-lg transition-colors active:scale-90 shadow-sm"><Minus size={20} strokeWidth={3} /></button>
+                    <span className="w-12 text-center font-black text-slate-900 text-2xl">{item.cantidad}</span>
+                    <button onClick={() => modificarCantidad(item.producto.id, 1)} className="w-10 h-10 flex items-center justify-center bg-slate-100 text-slate-600 hover:bg-orange-100 hover:text-orange-600 rounded-lg transition-colors active:scale-90 shadow-sm"><Plus size={20} strokeWidth={3} /></button>
                   </div>
                   <div className="col-span-2 flex justify-end items-center gap-2">
                     <span className="font-mono font-black text-slate-900 text-lg">${item.subtotal.toFixed(2)}</span>
@@ -383,6 +390,15 @@ const PuntoDeVenta = () => {
         totalVenta={totalVenta} 
         onConfirmar={confirmarVenta} 
         cargando={cargandoCobro} 
+      />
+
+      <ConfirmModal
+        isOpen={isVaciarModalOpen}
+        onClose={() => { setIsVaciarModalOpen(false); searchInputRef.current?.focus(); }}
+        onConfirm={vaciarCarrito}
+        titulo="¿Vaciar la venta actual?"
+        mensaje="Se eliminarán todos los productos escaneados. Esta acción no se puede deshacer."
+        textoConfirmar="Sí, vaciar carrito"
       />
 
     </div>
