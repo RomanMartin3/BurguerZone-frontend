@@ -4,10 +4,16 @@ import { Card } from '../ui/Card';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
 import { Search, ArrowDownCircle, ArrowUpCircle, RefreshCw, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { Paginacion } from '../ui/Paginacion'; // <-- Importamos tu componente
 
 export const TabMovimientos = () => {
   const [movimientos, setMovimientos] = useState<any[]>([]);
   const [cargandoLista, setCargandoLista] = useState(true);
+  
+  // NUEVOS ESTADOS PARA PAGINACIÓN
+  const [paginaActual, setPaginaActual] = useState(0);
+  const [totalPaginas, setTotalPaginas] = useState(0);
+
   const [busquedaProd, setBusquedaProd] = useState('');
   const [resultadosBusqueda, setResultadosBusqueda] = useState<any[]>([]);
   const [productoSeleccionado, setProductoSeleccionado] = useState<any | null>(null);
@@ -22,13 +28,20 @@ export const TabMovimientos = () => {
 
   useEffect(() => { if (esIngreso) setTipoMovimiento('COMPRA'); else setTipoMovimiento('AJUSTE'); }, [esIngreso]);
 
-  const cargarMovimientos = async () => {
+  // MODIFICADO: Agregamos el parámetro page y leemos data.content
+  const cargarMovimientos = async (page = 0) => {
     setCargandoLista(true);
-    try { setMovimientos(await apiFetch<any[]>('/movimientos-stock')); } 
-    catch (error) { console.error(error); } finally { setCargandoLista(false); }
+    try { 
+      const data = await apiFetch<any>(`/movimientos-stock?page=${page}&size=10`); 
+      setMovimientos(data.content || []);
+      setPaginaActual(data.number || 0);
+      setTotalPaginas(data.totalPages || 0);
+    } 
+    catch (error) { console.error(error); } 
+    finally { setCargandoLista(false); }
   };
 
-  useEffect(() => { cargarMovimientos(); }, []);
+  useEffect(() => { cargarMovimientos(0); }, []);
 
   useEffect(() => {
     const query = busquedaProd.trim();
@@ -57,7 +70,7 @@ export const TabMovimientos = () => {
       await apiFetch('/movimientos-stock', { method: 'POST', body: JSON.stringify(payload) });
       setMensaje({ tipo: 'exito', texto: 'Movimiento registrado correctamente.' });
       setProductoSeleccionado(null); setCantidad(''); setMotivo('');
-      cargarMovimientos(); 
+      cargarMovimientos(0); // <-- Al registrar, volvemos a la página 0 para ver el nuevo registro
     } catch (error: any) {
       setMensaje({ tipo: 'error', texto: error.message || 'Error al registrar.' });
     } finally { setGuardando(false); }
@@ -113,6 +126,14 @@ export const TabMovimientos = () => {
             </tbody>
           </table>
         </div>
+        
+        {/* NUEVO: COMPONENTE DE PAGINACIÓN */}
+        <Paginacion 
+          paginaActual={paginaActual} 
+          totalPaginas={totalPaginas} 
+          onCambiarPagina={(nuevaPagina) => cargarMovimientos(nuevaPagina)} 
+        />
+        
       </Card>
 
       <Card className="w-full lg:w-96 bg-white border-slate-200 shadow-xl flex flex-col p-0 overflow-hidden">
