@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { PackageSearch, Package, ClipboardList, Tags, Truck } from 'lucide-react';
+import { motion } from 'framer-motion'; // Asegúrate de tener instalado framer-motion
 
 // Importamos nuestros nuevos componentes aislados
 import { TabProductos } from '../components/inventario/TabProductos';
@@ -9,6 +10,14 @@ import { TabProveedores } from '../components/inventario/TabProveedores';
 
 const Inventario = () => {
   const [activeTab, setActiveTab] = useState<'productos' | 'movimientos' | 'categorias' | 'proveedores'>('productos');
+
+  // Definimos las pestañas para un renderizado más limpio
+  const tabs = [
+    { id: 'productos', label: 'Productos', icon: <Package size={18} /> },
+    { id: 'movimientos', label: 'Movimientos de Stock', icon: <ClipboardList size={18} /> },
+    { id: 'categorias', label: 'Categorías', icon: <Tags size={18} /> },
+    { id: 'proveedores', label: 'Proveedores', icon: <Truck size={18} /> },
+  ] as const;
 
   return (
     <div className="flex flex-col h-[calc(100vh-6rem)] animate-in fade-in duration-300">
@@ -24,35 +33,31 @@ const Inventario = () => {
         </p>
 
         {/* NAVEGACIÓN DE PESTAÑAS */}
-        <div className="flex gap-4 border-b border-slate-200 overflow-x-auto">
-          <button 
-            onClick={() => setActiveTab('productos')}
-            className={`px-4 py-3 font-bold text-sm flex items-center gap-2 border-b-2 transition-all whitespace-nowrap ${activeTab === 'productos' ? 'border-orange-600 text-orange-600' : 'border-transparent text-slate-500 hover:text-slate-800'}`}
-          >
-            <Package size={18} /> Productos
-          </button>
-          <button 
-            onClick={() => setActiveTab('movimientos')}
-            className={`px-4 py-3 font-bold text-sm flex items-center gap-2 border-b-2 transition-all whitespace-nowrap ${activeTab === 'movimientos' ? 'border-orange-600 text-orange-600' : 'border-transparent text-slate-500 hover:text-slate-800'}`}
-          >
-            <ClipboardList size={18} /> Movimientos de Stock
-          </button>
-          <button 
-            onClick={() => setActiveTab('categorias')}
-            className={`px-4 py-3 font-bold text-sm flex items-center gap-2 border-b-2 transition-all whitespace-nowrap ${activeTab === 'categorias' ? 'border-orange-600 text-orange-600' : 'border-transparent text-slate-500 hover:text-slate-800'}`}
-          >
-            <Tags size={18} /> Categorías
-          </button>
-          <button 
-            onClick={() => setActiveTab('proveedores')}
-            className={`px-4 py-3 font-bold text-sm flex items-center gap-2 border-b-2 transition-all whitespace-nowrap ${activeTab === 'proveedores' ? 'border-orange-600 text-orange-600' : 'border-transparent text-slate-500 hover:text-slate-800'}`}
-          >
-            <Truck size={18} /> Proveedores
-          </button>
+        <div className="flex gap-4 border-b border-slate-200 overflow-x-auto relative">
+          {tabs.map((tab) => (
+            <button 
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              className={`relative px-4 py-3 font-bold text-sm flex items-center gap-2 transition-colors whitespace-nowrap ${
+                activeTab === tab.id ? 'text-orange-600' : 'text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              {tab.icon} {tab.label}
+              
+              {/* LÍNEA NARANJA ANIMADA */}
+              {activeTab === tab.id && (
+                <motion.div 
+                  layoutId="activeTabLine"
+                  className="absolute bottom-0 left-0 right-0 h-0.5 bg-orange-600"
+                  transition={{ type: "spring", stiffness: 380, damping: 30 }}
+                />
+              )}
+            </button>
+          ))}
         </div>
       </div>
 
-      {/* RENDERIZADO DINÁMICO (Llama al componente correspondiente) */}
+      {/* RENDERIZADO DINÁMICO */}
       <div className="flex-1 min-h-0 overflow-hidden">
         {activeTab === 'productos' && <TabProductos />}
         {activeTab === 'movimientos' && <TabMovimientos />}
