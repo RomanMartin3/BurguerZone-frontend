@@ -3,6 +3,7 @@ import { apiFetch } from '../services/api';
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Receipt, Search, Ban, Clock } from 'lucide-react';
+import { Paginacion } from '../components/ui/Paginacion';
 
 export const HistorialVentas = () => {
   const [ventas, setVentas] = useState<any[]>([]);
@@ -12,13 +13,17 @@ export const HistorialVentas = () => {
   const [ventaSeleccionada, setVentaSeleccionada] = useState<any | null>(null);
   const [anulando, setAnulando] = useState(false);
 
-  const cargarVentas = async () => {
+  const [paginaActual, setPaginaActual] = useState(0);
+  const [totalPaginas, setTotalPaginas] = useState(0);
+
+  const cargarVentas = async (page = 0) => {
     setCargando(true);
     try {
-      // Para el MVP traemos las de hoy por defecto (el backend lo maneja si no mandamos fecha)
-      const data = await apiFetch<any[]>(`/ventas`);
-      // Las ordenamos de más nueva a más vieja
-      setVentas(data.sort((a, b) => b.id - a.id));
+      const data = await apiFetch<any>(`/ventas?page=${page}&size=10`);
+      
+      setVentas(data.content || []);
+      setPaginaActual(data.number || 0);
+      setTotalPaginas(data.totalPages || 0);
     } catch (error) {
       console.error("Error al cargar historial", error);
     } finally {
@@ -27,7 +32,7 @@ export const HistorialVentas = () => {
   };
 
   useEffect(() => {
-    cargarVentas();
+    cargarVentas(0);
   }, []);
 
   const handleAnular = async () => {
@@ -37,8 +42,7 @@ export const HistorialVentas = () => {
     setAnulando(true);
     try {
       await apiFetch(`/ventas/${ventaSeleccionada.id}/anular`, { method: 'POST' });
-      // Actualizamos la lista y el ticket seleccionado
-      cargarVentas();
+      cargarVentas(paginaActual);
       setVentaSeleccionada({ ...ventaSeleccionada, estado: 'ANULADA' });
       alert("Venta anulada correctamente. Stock restituido.");
     } catch (error: any) {
@@ -106,7 +110,7 @@ export const HistorialVentas = () => {
                   >
                     <td className="px-6 py-3 font-mono font-bold text-slate-900">#{venta.id}</td>
                     <td className="px-6 py-3 text-sm text-slate-500 flex items-center gap-1">
-                      <Clock size={14} /> {formatearFecha(venta.fecha)}
+                      <Clock size={14} /> {formatearFecha(venta.fechaVenta || venta.fecha)}
                     </td>
                     <td className="px-6 py-3 text-right">
                       {venta.estado === 'ANULADA' 
@@ -114,12 +118,18 @@ export const HistorialVentas = () => {
                         : <span className="px-2 py-0.5 bg-green-100 text-green-700 rounded text-[10px] font-black uppercase">Cobrada</span>
                       }
                     </td>
-                    <td className="px-6 py-3 font-mono font-black text-slate-900 text-right">${venta.total?.toFixed(2)}</td>
+                    <td className="px-6 py-3 font-mono font-black text-slate-900 text-right">${(venta.totalVenta || venta.total)?.toFixed(2)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+          
+          <Paginacion 
+            paginaActual={paginaActual} 
+            totalPaginas={totalPaginas} 
+            onCambiarPagina={(nuevaPagina) => cargarVentas(nuevaPagina)} 
+          />
         </Card>
 
         {/* PANEL DERECHO: VISOR DEL TICKET */}
@@ -136,7 +146,6 @@ export const HistorialVentas = () => {
               <div className="flex-1 overflow-y-auto p-8">
                 <div className="bg-white shadow-xl mx-auto max-w-sm rounded-sm p-6 relative">
                   
-                  {/* Sello de Anulado */}
                   {ventaSeleccionada.estado === 'ANULADA' && (
                     <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-10 opacity-20">
                       <div className="border-4 border-red-600 text-red-600 px-6 py-2 text-4xl font-black uppercase rotate-[-35deg] tracking-widest">
@@ -148,24 +157,25 @@ export const HistorialVentas = () => {
                   <div className="text-center mb-6 border-b-2 border-dashed border-slate-300 pb-4">
                     <h3 className="font-black text-xl tracking-tighter">TINMARKET</h3>
                     <p className="text-xs text-slate-500 font-mono mt-1">TICKET Nº {ventaSeleccionada.id}</p>
-                    <p className="text-xs text-slate-500 font-mono">{formatearFecha(ventaSeleccionada.fecha)}</p>
+                    <p className="text-xs text-slate-500 font-mono">{formatearFecha(ventaSeleccionada.fechaVenta || ventaSeleccionada.fecha)}</p>
                   </div>
 
+                  {/* AQUÍ ESTÁ LA CORRECCIÓN CLAVE */}
                   <div className="space-y-3 mb-6">
-                    {ventaSeleccionada.items?.map((item: any, i: number) => (
+                    {(ventaSeleccionada.items || ventaSeleccionada.detalles)?.map((item: any, i: number) => (
                       <div key={i} className="flex justify-between text-sm">
                         <div className="flex-1">
                           <span className="font-bold text-slate-800">{item.cantidad}x </span>
-                          <span className="text-slate-600">{item.nombreProducto}</span>
+                          <span className="text-slate-600">{item.nombreProducto || item.producto?.nombre}</span>
                         </div>
-                        <span className="font-mono font-bold text-slate-900">${item.subTotal?.toFixed(2)}</span>
+                        <span className="font-mono font-bold text-slate-900">${(item.subTotal || item.subtotal)?.toFixed(2)}</span>
                       </div>
                     ))}
                   </div>
 
                   <div className="border-t-2 border-dashed border-slate-300 pt-4 text-right">
                     <p className="text-xs font-bold text-slate-500 uppercase tracking-widest">Total a Pagar</p>
-                    <p className="text-3xl font-black font-mono text-slate-900">${ventaSeleccionada.total?.toFixed(2)}</p>
+                    <p className="text-3xl font-black font-mono text-slate-900">${(ventaSeleccionada.totalVenta || ventaSeleccionada.total)?.toFixed(2)}</p>
                   </div>
                 </div>
               </div>
