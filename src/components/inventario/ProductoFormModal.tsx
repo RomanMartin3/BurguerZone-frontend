@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { apiFetch } from '../../services/api';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
-import { X, Save, AlertCircle, Smartphone } from 'lucide-react';
+import { X, Save, Lock } from 'lucide-react';
 import { toast } from 'sonner';
 
 interface ProductoFormModalProps {
@@ -227,15 +227,27 @@ export const ProductoFormModal = ({ isOpen, onClose, onGuardado, productoAEditar
                 </select>
               </div>
 
-              <div className="col-span-2">
+              <div className="col-span-2 relative group">
                 <Input
-                  label={`Stock *`}
-                  type="number" required step="0.01"
+                  label={`Stock ${productoAEditar ? '' : '*'}`}
+                  type={productoAEditar ? "text" : "number"}
+                  required={!productoAEditar}
+                  step="0.01"
+                  disabled={!!productoAEditar}
                   value={formData.stockActual}
                   onChange={(e) => setFormData({...formData, stockActual: e.target.value})}
                   placeholder={getPlaceholderStock()}
-                  className="bg-slate-50 focus:bg-white text-center font-bold"
+                  className={`text-center font-bold ${productoAEditar ? 'bg-slate-100 text-slate-400 cursor-not-allowed border-slate-200' : 'bg-slate-50 focus:bg-white'}`}
                 />
+                
+                {productoAEditar && (
+                  <>
+                    <Lock size={12} className="absolute right-2 top-[34px] text-slate-400" />
+                    <div className="absolute -top-12 left-1/2 -translate-x-1/2 w-48 p-2 bg-slate-800 text-white text-[10px] font-bold rounded shadow-xl opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-50 text-center">
+                      Para modificar el stock existente, usá la pestaña de Movimientos de Stock.
+                    </div>
+                  </>
+                )}
               </div>
             </div>
 
