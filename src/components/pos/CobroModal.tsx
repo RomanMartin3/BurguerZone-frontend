@@ -15,6 +15,10 @@ export const CobroModal = ({ isOpen, onClose, totalVenta, onConfirmar, cargando 
   const [pagoCliente, setPagoCliente] = useState('');
   const pagoInputRef = useRef<HTMLInputElement>(null);
 
+  const montoIngresado = Number(pagoCliente);
+  const vuelto = montoIngresado > 0 ? montoIngresado - totalVenta : 0;
+  const esPagoInvalido = metodoPago === 'EFECTIVO' && montoIngresado > 0 && montoIngresado < totalVenta;
+
   // Autofocus inteligente al abrir el modal o cambiar a efectivo
   useEffect(() => {
     if (isOpen && metodoPago === 'EFECTIVO') {
@@ -22,11 +26,31 @@ export const CobroModal = ({ isOpen, onClose, totalVenta, onConfirmar, cargando 
     }
   }, [isOpen, metodoPago]);
 
-  if (!isOpen) return null;
+  // FIX: ESCUCHA GLOBAL DEL TECLADO PARA EL "ENTER"
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Si presiona Enter
+      if (e.key === 'Enter') {
+        e.preventDefault(); // Evitamos que el navegador haga un doble click accidental
+        // Si no está cargando y el pago es válido, confirmamos
+        if (!cargando && !esPagoInvalido) {
+          onConfirmar(metodoPago, montoIngresado);
+        }
+      }
+    };
 
-  const montoIngresado = Number(pagoCliente);
-  const vuelto = montoIngresado > 0 ? montoIngresado - totalVenta : 0;
-  const esPagoInvalido = metodoPago === 'EFECTIVO' && montoIngresado > 0 && montoIngresado < totalVenta;
+    // Solo activamos la escucha si el modal está abierto
+    if (isOpen) {
+      window.addEventListener('keydown', handleKeyDown);
+    }
+
+    // Limpiamos la escucha cuando el modal se cierra para no dejar "basura" en la memoria
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen, metodoPago, montoIngresado, cargando, esPagoInvalido, onConfirmar]);
+
+  if (!isOpen) return null;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -70,7 +94,6 @@ export const CobroModal = ({ isOpen, onClose, totalVenta, onConfirmar, cargando 
               onClick={() => setMetodoPago('MERCADOPAGO')}
               className={`w-full flex items-center gap-4 p-4 rounded-xl border-2 transition-all ${metodoPago === 'MERCADOPAGO' ? 'border-[#009EE3] bg-[#009EE3]/10 text-[#009EE3] shadow-md scale-[1.02]' : 'border-slate-200 bg-white hover:border-[#009EE3]/50 text-slate-600'}`}
             >
-              {/* AQUÍ ESTÁ TU LOGO DE MERCADO PAGO */}
               <img src="/logoMP.png" alt="Mercado Pago" className="w-13 h-10 object-contain drop-shadow-sm" />
               <span className="font-black text-lg">MercadoPago / QR</span>
             </button>
