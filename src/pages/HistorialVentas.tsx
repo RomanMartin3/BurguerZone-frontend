@@ -4,6 +4,8 @@ import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Receipt, Search, Ban, Clock } from 'lucide-react';
 import { Paginacion } from '../components/ui/Paginacion';
+import { toast } from 'sonner';
+import { ConfirmModal } from '../components/ui/ConfirmModal'; // <-- IMPORTAMOS TU MODAL DE CONFIRMACIÓN
 
 export const HistorialVentas = () => {
   const [ventas, setVentas] = useState<any[]>([]);
@@ -12,6 +14,9 @@ export const HistorialVentas = () => {
   
   const [ventaSeleccionada, setVentaSeleccionada] = useState<any | null>(null);
   const [anulando, setAnulando] = useState(false);
+  
+  // NUEVO ESTADO PARA EL MODAL DE CONFIRMACIÓN
+  const [isConfirmModalOpen, setIsConfirmModalOpen] = useState(false);
 
   const [paginaActual, setPaginaActual] = useState(0);
   const [totalPaginas, setTotalPaginas] = useState(0);
@@ -26,6 +31,7 @@ export const HistorialVentas = () => {
       setTotalPaginas(data.totalPages || 0);
     } catch (error) {
       console.error("Error al cargar historial", error);
+      toast.error("Error de conexión al cargar el historial");
     } finally {
       setCargando(false);
     }
@@ -35,20 +41,22 @@ export const HistorialVentas = () => {
     cargarVentas(0);
   }, []);
 
-  const handleAnular = async () => {
+  // SEPARADA LA LÓGICA DE CONFIRMACIÓN DE LA LÓGICA DE ANULACIÓN
+  const confirmarAnulacion = async () => {
     if (!ventaSeleccionada) return;
-    if (!window.confirm(`¿Estás seguro de ANULAR la Venta #${ventaSeleccionada.id}? El stock será devuelto automáticamente.`)) return;
 
     setAnulando(true);
     try {
       await apiFetch(`/ventas/${ventaSeleccionada.id}/anular`, { method: 'POST' });
       cargarVentas(paginaActual);
       setVentaSeleccionada({ ...ventaSeleccionada, estado: 'ANULADA' });
-      alert("Venta anulada correctamente. Stock restituido.");
+      
+      toast.success("Venta anulada correctamente. El stock ha sido restituido.");
     } catch (error: any) {
-      alert(error.message || "Error al anular la venta");
+      toast.error(error.message || "Error al anular la venta. Inténtalo de nuevo.");
     } finally {
       setAnulando(false);
+      setIsConfirmModalOpen(false); // Cerramos el modal al terminar (ya sea éxito o error)
     }
   };
 
@@ -91,7 +99,7 @@ export const HistorialVentas = () => {
         <Card className="w-1/2 p-0 overflow-hidden flex flex-col border-slate-200 shadow-sm">
           <div className="overflow-y-auto flex-1">
             <table className="min-w-full divide-y divide-slate-200">
-              <thead className="bg-slate-50 sticky top-0">
+              <thead className="bg-slate-50 sticky top-0 z-10">
                 <tr>
                   <th className="px-6 py-4 text-left text-[11px] font-black text-slate-500 uppercase tracking-widest">Nº Ticket</th>
                   <th className="px-6 py-4 text-left text-[11px] font-black text-slate-500 uppercase tracking-widest">Fecha/Hora</th>
@@ -160,7 +168,6 @@ export const HistorialVentas = () => {
                     <p className="text-xs text-slate-500 font-mono">{formatearFecha(ventaSeleccionada.fechaVenta || ventaSeleccionada.fecha)}</p>
                   </div>
 
-                  {/* AQUÍ ESTÁ LA CORRECCIÓN CLAVE */}
                   <div className="space-y-3 mb-6">
                     {(ventaSeleccionada.items || ventaSeleccionada.detalles)?.map((item: any, i: number) => (
                       <div key={i} className="flex justify-between text-sm">
@@ -186,7 +193,7 @@ export const HistorialVentas = () => {
                 
                 {ventaSeleccionada.estado !== 'ANULADA' && (
                   <Button 
-                    onClick={handleAnular} 
+                    onClick={() => setIsConfirmModalOpen(true)} // ABRIMOS EL MODAL EN LUGAR DE LLAMAR A LA API
                     disabled={anulando}
                     className="flex-1 bg-red-600 hover:bg-red-700 text-white shadow-red-500/20"
                   >
@@ -201,6 +208,17 @@ export const HistorialVentas = () => {
         </Card>
 
       </div>
+
+      {/* RENDERIZAMOS EL MODAL FUERA DE LA GRILLA VISUAL */}
+      <ConfirmModal
+        isOpen={isConfirmModalOpen}
+        onClose={() => setIsConfirmModalOpen(false)}
+        onConfirm={confirmarAnulacion}
+        titulo="¿Anular Venta?"
+        mensaje={`¿Estás seguro de ANULAR la Venta #${ventaSeleccionada?.id}? Los productos serán devueltos automáticamente al stock y la caja se actualizará.`}
+        textoConfirmar="Sí, anular venta"
+      />
+      
     </div>
   );
 };
