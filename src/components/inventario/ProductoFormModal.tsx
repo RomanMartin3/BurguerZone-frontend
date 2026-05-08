@@ -19,6 +19,7 @@ export const ProductoFormModal = ({ isOpen, onClose, onGuardado, productoAEditar
 
   const [categorias, setCategorias] = useState<any[]>([]);
   const [proveedores, setProveedores] = useState<any[]>([]);
+  
 
   const [formData, setFormData] = useState({
     nombre: '',
@@ -148,6 +149,7 @@ export const ProductoFormModal = ({ isOpen, onClose, onGuardado, productoAEditar
     if (formData.unidadMedida === 'LITRO') return 'Ej: 1.5';
     return 'Ej: 10';
   };
+  
 
   if (!isOpen) return null;
 
