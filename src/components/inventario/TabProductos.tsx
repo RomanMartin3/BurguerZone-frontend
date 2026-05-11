@@ -2,18 +2,20 @@ import { useState, useEffect } from 'react';
 import { apiFetch } from '../../services/api';
 import { Card } from '../ui/Card';
 import { Button } from '../ui/Button';
-import { Search, Plus, Edit2, Trash2 } from 'lucide-react';
+
+// === CAMBIO 1: Agregamos X y ChevronDown para los chips de filtros ===
+import { Search, Plus, Edit2, Trash2, Filter, X, ChevronDown } from 'lucide-react';
+
 import { ProductoFormModal } from './ProductoFormModal';
 import { toast } from 'sonner';
 import { ConfirmModal } from '../ui/ConfirmModal';
-import { Paginacion } from '../ui/Paginacion'; // Importamos tu nuevo componente
+import { Paginacion } from '../ui/Paginacion'; 
 
 export const TabProductos = () => {
   const [productos, setProductos] = useState<any[]>([]);
   const [busqueda, setBusqueda] = useState('');
   const [cargando, setCargando] = useState(true);
   
-  // NUEVOS ESTADOS PARA PAGINACIÓN
   const [paginaActual, setPaginaActual] = useState(0);
   const [totalPaginas, setTotalPaginas] = useState(0);
 
@@ -22,16 +24,30 @@ export const TabProductos = () => {
   const [isBorrarModalOpen, setIsBorrarModalOpen] = useState(false);
   const [productoIdABorrar, setProductoIdABorrar] = useState<number | null>(null);
 
-  // MODIFICADO: Recibe la página y extrae 'data.content'
+  const [filtroCategoria, setFiltroCategoria] = useState<string>('');
+  const [filtroProveedor, setFiltroProveedor] = useState<string>('');
+  
+  const [categorias, setCategorias] = useState<any[]>([]);
+  const [proveedores, setProveedores] = useState<any[]>([]);
+
+  // === CAMBIO 2: Lógica cortita para el botón de "Limpiar filtros" ===
+  // Esto revisa si hay algún filtro seleccionado para mostrar el botón
+  const hayFiltrosActivos = filtroCategoria !== '' || filtroProveedor !== '';
+  
+  const limpiarFiltros = () => {
+    setFiltroCategoria('');
+    setFiltroProveedor('');
+    setBusqueda(''); // Opcional: también te limpia el buscador
+  };
+  // ===================================================================
+
   const cargarProductos = async (page = 0) => {
     setCargando(true);
     try {
-      // Agregamos page y size a la URL
       const data = await apiFetch<any>(`/productos?page=${page}&size=10`);
-      
-      setProductos(data.content || []); // La lista real de productos viene en 'content'
-      setPaginaActual(data.number || 0); // Guardamos en qué página estamos
-      setTotalPaginas(data.totalPages || 0); // Guardamos el total de páginas
+      setProductos(data.content || []); 
+      setPaginaActual(data.number || 0); 
+      setTotalPaginas(data.totalPages || 0); 
     } catch (error) {
       console.error("Error al cargar inventario", error);
     } finally {
@@ -39,15 +55,30 @@ export const TabProductos = () => {
     }
   };
 
-  // Se ejecuta al montar (arranca en la página 0)
-  useEffect(() => { cargarProductos(0); }, []);
+  const cargarOpcionesFiltros = async () => {
+    try {
+      const [resCategorias, resProveedores] = await Promise.all([
+        apiFetch<any[]>('/categorias'),
+        apiFetch<any[]>('/proveedores')
+      ]);
+      setCategorias(resCategorias);
+      setProveedores(resProveedores);
+    } catch (error) {
+      console.error("Error cargando opciones para los filtros", error);
+    }
+  };
+
+  useEffect(() => { 
+    cargarProductos(0); 
+    cargarOpcionesFiltros();
+  }, []);
 
   const confirmarEliminacion = async () => {
     if (!productoIdABorrar) return;
     try {
       await apiFetch(`/productos/${productoIdABorrar}`, { method: 'DELETE' });
       toast.success("Producto eliminado del inventario");
-      cargarProductos(paginaActual); // Recargamos manteniendo la página actual
+      cargarProductos(paginaActual); 
     } catch (error: any) {
       toast.error(error.message || "Error al eliminar el producto");
     } finally {
@@ -71,28 +102,88 @@ export const TabProductos = () => {
   const abrirModalNuevo = () => { setProductoEditando(null); setIsModalOpen(true); };
   const abrirModalEdicion = (producto: any) => { setProductoEditando(producto); setIsModalOpen(true); };
 
-  const productosFiltrados = productos.filter(p => 
-    p.nombre.toLowerCase().includes(busqueda.toLowerCase()) || 
-    (p.sku && p.sku.toLowerCase().includes(busqueda.toLowerCase()))
-  );
+  const productosFiltrados = productos.filter(p => {
+    const cumpleBusqueda = p.nombre.toLowerCase().includes(busqueda.toLowerCase()) || 
+                           (p.sku && p.sku.toLowerCase().includes(busqueda.toLowerCase()));
+    const cumpleCategoria = filtroCategoria === '' || (p.categoria && p.categoria.id.toString() === filtroCategoria);
+    const cumpleProveedor = filtroProveedor === '' || (p.proveedor && p.proveedor.id.toString() === filtroProveedor);
+    return cumpleBusqueda && cumpleCategoria && cumpleProveedor;
+  });
 
   return (
     <div className="flex flex-col h-full space-y-4 animate-in fade-in duration-300">
-      <div className="flex flex-wrap items-center gap-3 w-full justify-between">
-        <div className="relative flex-1 lg:max-w-md">
-          <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input
-            type="text"
-            placeholder="Buscar por nombre o SKU..."
-            value={busqueda}
-            onChange={(e) => setBusqueda(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 bg-white border border-slate-300 rounded-lg shadow-sm focus:ring-2 focus:ring-orange-500 outline-none font-medium"
-          />
+      
+      {/* === CAMBIO 3: REDISEÑO TOTAL TIPO SaaS PREMIUM === */}
+      <div className="flex flex-col w-full bg-white p-4 rounded-xl border border-slate-200 shadow-sm gap-4">
+        
+        {/* PISO 1: Buscador y Botón Principal */}
+        <div className="flex flex-col sm:flex-row justify-between items-center gap-4">
+          <div className="relative w-full sm:max-w-md">
+            <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              placeholder="Buscar por nombre o SKU..."
+              value={busqueda}
+              onChange={(e) => setBusqueda(e.target.value)}
+              className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-orange-500 outline-none font-medium transition-all text-sm"
+            />
+          </div>
+          
+          <Button onClick={abrirModalNuevo} className="w-full sm:w-auto shadow-md bg-slate-900 hover:bg-slate-800 text-white py-2">
+            <Plus size={18} /> Nuevo Producto
+          </Button>
         </div>
-        <Button onClick={abrirModalNuevo} className="shadow-md bg-slate-900 hover:bg-slate-800 text-white">
-          <Plus size={18} /> Nuevo Producto
-        </Button>
+
+        {/* PISO 2: Chips de Filtros Modernos */}
+        <div className="flex flex-wrap items-center gap-3 pt-3 border-t border-slate-100">
+          
+          <div className="flex items-center gap-1.5 text-slate-400 mr-1 hidden sm:flex">
+            <Filter size={14} />
+            <span className="text-[11px] font-black uppercase tracking-widest">Filtros:</span>
+          </div>
+
+          {/* CHIP: Categoría */}
+          <div className={`relative flex items-center border rounded-full px-3 py-1.5 transition-colors cursor-pointer ${filtroCategoria ? 'bg-orange-50 border-orange-200' : 'bg-slate-50 hover:bg-slate-100 border-slate-200'}`}>
+            {/* Label estático */}
+            <span className={`text-xs font-bold mr-2 ${filtroCategoria ? 'text-orange-700' : 'text-slate-500'}`}>Categoría:</span>
+            {/* Select invisible superpuesto */}
+            <select 
+              value={filtroCategoria}
+              onChange={(e) => setFiltroCategoria(e.target.value)}
+              className={`bg-transparent text-sm font-bold outline-none appearance-none pr-5 cursor-pointer ${filtroCategoria ? 'text-orange-900' : 'text-slate-800'}`}
+            >
+              <option value="">Todas</option>
+              {categorias.map(cat => <option key={cat.id} value={cat.id}>{cat.nombre}</option>)}
+            </select>
+            <ChevronDown size={14} className={`absolute right-3 pointer-events-none ${filtroCategoria ? 'text-orange-500' : 'text-slate-400'}`} />
+          </div>
+
+          {/* CHIP: Proveedor */}
+          <div className={`relative flex items-center border rounded-full px-3 py-1.5 transition-colors cursor-pointer ${filtroProveedor ? 'bg-orange-50 border-orange-200' : 'bg-slate-50 hover:bg-slate-100 border-slate-200'}`}>
+            <span className={`text-xs font-bold mr-2 ${filtroProveedor ? 'text-orange-700' : 'text-slate-500'}`}>Proveedor:</span>
+            <select 
+              value={filtroProveedor}
+              onChange={(e) => setFiltroProveedor(e.target.value)}
+              className={`bg-transparent text-sm font-bold outline-none appearance-none pr-5 cursor-pointer ${filtroProveedor ? 'text-orange-900' : 'text-slate-800'}`}
+            >
+              <option value="">Todos</option>
+              {proveedores.map(prov => <option key={prov.id} value={prov.id}>{prov.nombre}</option>)}
+            </select>
+            <ChevronDown size={14} className={`absolute right-3 pointer-events-none ${filtroProveedor ? 'text-orange-500' : 'text-slate-400'}`} />
+          </div>
+
+          {/* BOTÓN: Limpiar Filtros (Solo se ve si seleccionaste algo) */}
+          {hayFiltrosActivos && (
+            <button 
+              onClick={limpiarFiltros}
+              className="flex items-center gap-1 text-xs font-bold text-slate-500 hover:text-red-600 hover:bg-red-50 px-3 py-1.5 rounded-full transition-colors ml-auto sm:ml-0"
+            >
+              <X size={14} /> Limpiar filtros
+            </button>
+          )}
+        </div>
       </div>
+      {/* ========================================================== */}
 
       <Card className="flex-1 p-0 overflow-hidden flex flex-col border-slate-200 shadow-sm">
         <div className="overflow-x-auto flex-1">
@@ -142,7 +233,6 @@ export const TabProductos = () => {
           </table>
         </div>
 
-        {/* NUEVO: COMPONENTE DE PAGINACIÓN */}
         <Paginacion 
           paginaActual={paginaActual} 
           totalPaginas={totalPaginas} 
