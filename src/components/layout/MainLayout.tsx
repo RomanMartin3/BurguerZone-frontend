@@ -1,4 +1,4 @@
-import { Outlet, useLocation, Link } from 'react-router-dom';
+import { Outlet, useLocation, Link, useNavigate } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
 import { Menu, X, ShoppingCart } from 'lucide-react';
 import { useState, useEffect } from 'react';
@@ -9,13 +9,32 @@ export const MainLayout = () => {
   const location = useLocation();
   const isPOS = location.pathname === '/pos';
   const [isSidebarOpen, setIsSidebarOpen] = useState(!isPOS);
-  
+  const navigate = useNavigate();
+
   const { usuario } = useAuth(); 
   const { cajaActual } = useCaja(); // 2. Traemos el estado actual de la caja
 
   useEffect(() => {
     setIsSidebarOpen(!isPOS);
   }, [isPOS]);
+
+  useEffect(() => {
+    const handleGlobalKeyDown = (event: KeyboardEvent) => {
+      // Escuchamos si la tecla presionada es F10
+      if (event.key === 'F10') {
+        event.preventDefault(); // Evita que el navegador abra su propio menú con F10
+        navigate('/pos');       // Redirige a la pantalla del POS
+      }
+    };
+
+    // Añadimos el listener al objeto window
+    window.addEventListener('keydown', handleGlobalKeyDown);
+
+    // Limpiamos el evento cuando se desmonte el layout
+    return () => {
+      window.removeEventListener('keydown', handleGlobalKeyDown);
+    };
+  }, [navigate]);
 
   const nombre = usuario?.nombreUsuario || 'Cajero';
   const iniciales = nombre.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase();

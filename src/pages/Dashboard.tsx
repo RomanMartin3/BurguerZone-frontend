@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react';
 import { apiFetch } from '../services/api';
 import { Card } from '../components/ui/Card';
+import { useNavigate } from 'react-router-dom'; // 1. Importamos useNavigate
 import { 
   TrendingUp, Wallet, ShoppingCart, AlertTriangle, 
-  Calendar, CreditCard, Activity, PackageX
+  Calendar, CreditCard, Activity, PackageX, PlusCircle // 2. Agregamos PlusCircle
 } from 'lucide-react';
 import { 
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
@@ -24,6 +25,9 @@ const COLORS = ['#f97316', '#3b82f6', '#10b981', '#8b5cf6', '#f43f5e', '#eab308'
 const PAGO_COLORS: Record<string, string> = { 'EFECTIVO': '#10b981', 'MERCADOPAGO': '#0ea5e9', 'DEBITO': '#6366f1', 'CREDITO': '#8b5cf6' };
 
 export const Dashboard = () => {
+  // Navegación
+  const navigate = useNavigate(); // 3. Instanciamos navigate
+
   // Filtros de Fecha
   const [fechaDesde, setFechaDesde] = useState<Date>(startOfDay(new Date()));
   const [fechaHasta, setFechaHasta] = useState<Date>(endOfDay(new Date()));
@@ -107,38 +111,51 @@ export const Dashboard = () => {
           <p className="text-sm font-medium text-slate-500">Analíticas en tiempo real basadas en tu facturación.</p>
         </div>
         
-        {/* Controles de Fecha */}
-        <div className="flex flex-wrap items-center gap-3 bg-slate-50 p-2 rounded-lg border border-slate-200">
-          <Calendar size={16} className="text-slate-400 ml-1" />
+        {/* Controles Derecha (Filtros + Botón) */}
+        <div className="flex flex-col sm:flex-row items-center gap-4 w-full xl:w-auto">
           
-          {/* Presets Rápidos */}
-          <div className="flex gap-1 border-r border-slate-300 pr-3">
-            {['hoy', 'ayer', 'semana', 'mes'].map(rango => (
-              <button 
-                key={rango} onClick={() => setFiltroRelativo(rango)}
-                className={`px-3 py-1.5 text-xs font-bold rounded-md transition-all uppercase tracking-widest ${rangoActivo === rango ? 'bg-white shadow-sm text-orange-600 border border-slate-200' : 'text-slate-500 hover:bg-slate-200/50'}`}
-              >
-                {rango}
-              </button>
-            ))}
+          {/* Controles de Fecha */}
+          <div className="flex flex-wrap items-center gap-3 bg-slate-50 p-2 rounded-lg border border-slate-200 w-full sm:w-auto">
+            <Calendar size={16} className="text-slate-400 ml-1 hidden sm:block" />
+            
+            {/* Presets Rápidos */}
+            <div className="flex gap-1 sm:border-r border-slate-300 sm:pr-3 flex-wrap">
+              {['hoy', 'ayer', 'semana', 'mes'].map(rango => (
+                <button 
+                  key={rango} onClick={() => setFiltroRelativo(rango)}
+                  className={`px-3 py-1.5 text-xs font-bold rounded-md transition-all uppercase tracking-widest ${rangoActivo === rango ? 'bg-white shadow-sm text-orange-600 border border-slate-200' : 'text-slate-500 hover:bg-slate-200/50'}`}
+                >
+                  {rango}
+                </button>
+              ))}
+            </div>
+
+            {/* Inputs Personalizados (Desde - Hasta) */}
+            <div className="flex items-center gap-2 px-1 w-full sm:w-auto justify-between">
+              <input 
+                type="date" 
+                value={formatInputDate(fechaDesde)}
+                onChange={handleCustomDesde}
+                className={`text-xs font-bold bg-white border rounded-md px-2 py-1.5 outline-none focus:border-orange-500 transition-colors w-full sm:w-auto ${rangoActivo === 'custom' ? 'border-orange-300 text-orange-700' : 'border-slate-200 text-slate-600'}`}
+              />
+              <span className="text-slate-400 text-xs font-bold">a</span>
+              <input 
+                type="date" 
+                value={formatInputDate(fechaHasta)}
+                onChange={handleCustomHasta}
+                className={`text-xs font-bold bg-white border rounded-md px-2 py-1.5 outline-none focus:border-orange-500 transition-colors w-full sm:w-auto ${rangoActivo === 'custom' ? 'border-orange-300 text-orange-700' : 'border-slate-200 text-slate-600'}`}
+              />
+            </div>
           </div>
 
-          {/* Inputs Personalizados (Desde - Hasta) */}
-          <div className="flex items-center gap-2 px-1">
-            <input 
-              type="date" 
-              value={formatInputDate(fechaDesde)}
-              onChange={handleCustomDesde}
-              className={`text-xs font-bold bg-white border rounded-md px-2 py-1.5 outline-none focus:border-orange-500 transition-colors ${rangoActivo === 'custom' ? 'border-orange-300 text-orange-700' : 'border-slate-200 text-slate-600'}`}
-            />
-            <span className="text-slate-400 text-xs font-bold">a</span>
-            <input 
-              type="date" 
-              value={formatInputDate(fechaHasta)}
-              onChange={handleCustomHasta}
-              className={`text-xs font-bold bg-white border rounded-md px-2 py-1.5 outline-none focus:border-orange-500 transition-colors ${rangoActivo === 'custom' ? 'border-orange-300 text-orange-700' : 'border-slate-200 text-slate-600'}`}
-            />
-          </div>
+          {/* ---> NUEVO BOTÓN DE ACCIÓN RÁPIDA <--- */}
+          <button 
+            onClick={() => navigate('/pos')}
+            className="w-full sm:w-auto flex items-center justify-center gap-2 bg-orange-600 hover:bg-orange-700 text-white px-5 py-3 sm:py-2.5 rounded-lg shadow-md hover:shadow-lg transition-all font-bold text-sm tracking-wide"
+          >
+            <PlusCircle size={18} />
+            Nueva Venta (F10)
+          </button>
         </div>
       </div>
 
@@ -229,7 +246,6 @@ export const Dashboard = () => {
                 <BarChart data={topProductos} margin={{ top: 10, right: 10, left: 0, bottom: 20 }}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
                   
-                  {/* Etiquetas horizontales rectas, un poco más legibles */}
                   <XAxis 
                     dataKey="nombreProducto" 
                     tick={{fontSize: 12, fill: '#334155', fontWeight: 600}} 
