@@ -3,9 +3,10 @@ import { apiFetch } from '../../services/api';
 import { Card } from '../ui/Card';
 import { Button } from '../ui/Button';
 
-// === CAMBIO 1: Agregamos X y ChevronDown para los chips de filtros ===
-import { Search, Plus, Edit2, Trash2, Filter, X, ChevronDown } from 'lucide-react';
+// Importamos el nuevo Select personalizado
+import { Select } from '../ui/Select'; 
 
+import { Search, Plus, Edit2, Trash2, Filter, X } from 'lucide-react';
 import { ProductoFormModal } from './ProductoFormModal';
 import { toast } from 'sonner';
 import { ConfirmModal } from '../ui/ConfirmModal';
@@ -24,22 +25,19 @@ export const TabProductos = () => {
   const [isBorrarModalOpen, setIsBorrarModalOpen] = useState(false);
   const [productoIdABorrar, setProductoIdABorrar] = useState<number | null>(null);
 
-  const [filtroCategoria, setFiltroCategoria] = useState<string>('');
-  const [filtroProveedor, setFiltroProveedor] = useState<string>('');
+  const [filtroCategoria, setFiltroCategoria] = useState<string | number>('');
+  const [filtroProveedor, setFiltroProveedor] = useState<string | number>('');
   
   const [categorias, setCategorias] = useState<any[]>([]);
   const [proveedores, setProveedores] = useState<any[]>([]);
 
-  // === CAMBIO 2: Lógica cortita para el botón de "Limpiar filtros" ===
-  // Esto revisa si hay algún filtro seleccionado para mostrar el botón
   const hayFiltrosActivos = filtroCategoria !== '' || filtroProveedor !== '';
   
   const limpiarFiltros = () => {
     setFiltroCategoria('');
     setFiltroProveedor('');
-    setBusqueda(''); // Opcional: también te limpia el buscador
+    setBusqueda(''); 
   };
-  // ===================================================================
 
   const cargarProductos = async (page = 0) => {
     setCargando(true);
@@ -105,15 +103,25 @@ export const TabProductos = () => {
   const productosFiltrados = productos.filter(p => {
     const cumpleBusqueda = p.nombre.toLowerCase().includes(busqueda.toLowerCase()) || 
                            (p.sku && p.sku.toLowerCase().includes(busqueda.toLowerCase()));
-    const cumpleCategoria = filtroCategoria === '' || (p.categoria && p.categoria.id.toString() === filtroCategoria);
-    const cumpleProveedor = filtroProveedor === '' || (p.proveedor && p.proveedor.id.toString() === filtroProveedor);
+    const cumpleCategoria = filtroCategoria === '' || (p.categoria && p.categoria.id.toString() === filtroCategoria.toString());
+    const cumpleProveedor = filtroProveedor === '' || (p.proveedor && p.proveedor.id.toString() === filtroProveedor.toString());
     return cumpleBusqueda && cumpleCategoria && cumpleProveedor;
   });
+
+  // Preparamos los arrays para el componente Select
+  const opcionesCategorias = [
+    { value: '', label: 'Todas' },
+    ...categorias.map(cat => ({ value: cat.id, label: cat.nombre }))
+  ];
+
+  const opcionesProveedores = [
+    { value: '', label: 'Todos' },
+    ...proveedores.map(prov => ({ value: prov.id, label: prov.nombre }))
+  ];
 
   return (
     <div className="flex flex-col h-full space-y-4 animate-in fade-in duration-300">
       
-      {/* === CAMBIO 3: REDISEÑO TOTAL TIPO SaaS PREMIUM === */}
       <div className="flex flex-col w-full bg-white p-4 rounded-xl border border-slate-200 shadow-sm gap-4">
         
         {/* PISO 1: Buscador y Botón Principal */}
@@ -143,36 +151,30 @@ export const TabProductos = () => {
           </div>
 
           {/* CHIP: Categoría */}
-          <div className={`relative flex items-center border rounded-full px-3 py-1.5 transition-colors cursor-pointer ${filtroCategoria ? 'bg-orange-50 border-orange-200' : 'bg-slate-50 hover:bg-slate-100 border-slate-200'}`}>
-            {/* Label estático */}
-            <span className={`text-xs font-bold mr-2 ${filtroCategoria ? 'text-orange-700' : 'text-slate-500'}`}>Categoría:</span>
-            {/* Select invisible superpuesto */}
-            <select 
+          <div className="flex items-center">
+            <Select 
+              options={opcionesCategorias}
               value={filtroCategoria}
-              onChange={(e) => setFiltroCategoria(e.target.value)}
-              className={`bg-transparent text-sm font-bold outline-none appearance-none pr-5 cursor-pointer ${filtroCategoria ? 'text-orange-900' : 'text-slate-800'}`}
-            >
-              <option value="">Todas</option>
-              {categorias.map(cat => <option key={cat.id} value={cat.id}>{cat.nombre}</option>)}
-            </select>
-            <ChevronDown size={14} className={`absolute right-3 pointer-events-none ${filtroCategoria ? 'text-orange-500' : 'text-slate-400'}`} />
+              onChange={(valor: any) => setFiltroCategoria(valor)}
+              className="w-auto"
+              prefix={<span className={`text-xs font-bold ${filtroCategoria !== '' ? 'text-orange-700' : 'text-slate-500'}`}>Categoría:</span>}
+              triggerClassName={`flex items-center justify-between gap-2 border rounded-full px-3 py-1.5 transition-colors text-sm ${filtroCategoria !== '' ? 'bg-orange-50 border-orange-200 text-orange-700' : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-orange-50 hover:border-orange-200 hover:text-orange-700'}`}
+            />
           </div>
 
           {/* CHIP: Proveedor */}
-          <div className={`relative flex items-center border rounded-full px-3 py-1.5 transition-colors cursor-pointer ${filtroProveedor ? 'bg-orange-50 border-orange-200' : 'bg-slate-50 hover:bg-slate-100 border-slate-200'}`}>
-            <span className={`text-xs font-bold mr-2 ${filtroProveedor ? 'text-orange-700' : 'text-slate-500'}`}>Proveedor:</span>
-            <select 
+          <div className="flex items-center">
+            <Select 
+              options={opcionesProveedores}
               value={filtroProveedor}
-              onChange={(e) => setFiltroProveedor(e.target.value)}
-              className={`bg-transparent text-sm font-bold outline-none appearance-none pr-5 cursor-pointer ${filtroProveedor ? 'text-orange-900' : 'text-slate-800'}`}
-            >
-              <option value="">Todos</option>
-              {proveedores.map(prov => <option key={prov.id} value={prov.id}>{prov.nombre}</option>)}
-            </select>
-            <ChevronDown size={14} className={`absolute right-3 pointer-events-none ${filtroProveedor ? 'text-orange-500' : 'text-slate-400'}`} />
+              onChange={(valor: any) => setFiltroProveedor(valor)}
+              className="w-auto"
+              prefix={<span className={`text-xs font-bold ${filtroProveedor !== '' ? 'text-orange-700' : 'text-slate-500'}`}>Proveedor:</span>}
+              triggerClassName={`flex items-center justify-between gap-2 border rounded-full px-3 py-1.5 transition-colors text-sm ${filtroProveedor !== '' ? 'bg-orange-50 border-orange-200 text-orange-700' : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-orange-50 hover:border-orange-200 hover:text-orange-700'}`}
+            />
           </div>
 
-          {/* BOTÓN: Limpiar Filtros (Solo se ve si seleccionaste algo) */}
+          {/* BOTÓN: Limpiar Filtros */}
           {hayFiltrosActivos && (
             <button 
               onClick={limpiarFiltros}
@@ -183,7 +185,6 @@ export const TabProductos = () => {
           )}
         </div>
       </div>
-      {/* ========================================================== */}
 
       <Card className="flex-1 p-0 overflow-hidden flex flex-col border-slate-200 shadow-sm">
         <div className="overflow-x-auto flex-1">
