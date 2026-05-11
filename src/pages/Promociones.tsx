@@ -8,6 +8,9 @@ import { toast } from 'sonner';
 import { ConfirmModal } from '../components/ui/ConfirmModal';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Select } from '../components/ui/Select';
+import { DatePicker } from '../components/ui/DatePicker';
+import { format } from 'date-fns';
+import { TimePicker } from '../components/ui/TimePicker';
 
 export const Promociones = () => {
   const [promociones, setPromociones] = useState<any[]>([]);
@@ -169,6 +172,19 @@ export const Promociones = () => {
     { value: 'MONTO_FIJO', label: 'Descuento x Ítem ($)' },
     { value: 'PRECIO_FIJO_COMBO', label: 'Precio Fijo Combo ($)' }
   ];
+
+    const handleCambioFecha = (nuevaFecha: Date, setter: (v: string) => void, valorActual: string) => {
+  const fechaStr = format(nuevaFecha, 'yyyy-MM-dd');
+  // Si ya había una hora, la mantenemos. Si no, ponemos 00:00
+  const horaStr = valorActual.includes('T') ? valorActual.split('T')[1] : '00:00';
+  setter(`${fechaStr}T${horaStr}`);
+};
+
+const handleCambioHora = (nuevaHora: string, setter: (v: string) => void, valorActual: string) => {
+  // Si ya había una fecha, la mantenemos. Si no, usamos hoy
+  const fechaStr = valorActual.includes('T') ? valorActual.split('T')[0] : format(new Date(), 'yyyy-MM-dd');
+  setter(`${fechaStr}T${nuevaHora}`);
+};
 
   return (
     <div className="flex flex-col h-full animate-in fade-in duration-300">
@@ -341,16 +357,41 @@ export const Promociones = () => {
                 <Input label="Valor a descontar *" type="number" step="0.01" value={valorDescuento} onChange={(e) => setValorDescuento(e.target.value)} required />
               </div>                
 
-              <div className="grid grid-cols-2 gap-3">
-                <div className="flex flex-col gap-1">
-                  <label className="text-[10px] font-bold text-slate-500 uppercase">Inicio</label>
-                  <input type="datetime-local" className="text-xs border border-slate-300 p-2 rounded outline-none focus:ring-2 focus:ring-orange-500" value={fechaInicio} onChange={e => setFechaInicio(e.target.value)} required />
-                </div>
-                <div className="flex flex-col gap-1">
-                  <label className="text-[10px] font-bold text-slate-500 uppercase">Fin</label>
-                  <input type="datetime-local" className="text-xs border border-slate-300 p-2 rounded outline-none focus:ring-2 focus:ring-orange-500" value={fechaFin} onChange={e => setFechaFin(e.target.value)} required />
-                </div>
-              </div>
+              <div className="flex flex-col gap-4 mt-2">
+  
+  {/* FECHA Y HORA DE INICIO */}
+  <div className="flex flex-col gap-1.5">
+    <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Inicio de Campaña</label>
+    <div className="flex gap-2">
+      <DatePicker 
+        value={new Date(fechaInicio)} 
+        onChange={(d) => handleCambioFecha(d, setFechaInicio, fechaInicio)}
+        className="flex-1 h-[40px] border-slate-300 shadow-sm"
+      />
+      {/* Nuestro nuevo componente de hora */}
+      <TimePicker 
+        value={fechaInicio.split('T')[1]?.slice(0, 5) || '00:00'}
+        onChange={(nuevaHora) => handleCambioHora(nuevaHora, setFechaInicio, fechaInicio)}
+      />
+    </div>
+  </div>
+
+  {/* FECHA Y HORA DE FIN */}
+  <div className="flex flex-col gap-1.5">
+    <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Fin de Campaña</label>
+    <div className="flex gap-2">
+      <DatePicker 
+        value={new Date(fechaFin)} 
+        onChange={(d) => handleCambioFecha(d, setFechaFin, fechaFin)}
+        className="flex-1 h-[40px] border-slate-300 shadow-sm"
+      />
+      <TimePicker 
+        value={fechaFin.split('T')[1]?.slice(0, 5) || '00:00'}
+        onChange={(nuevaHora) => handleCambioHora(nuevaHora, setFechaFin, fechaFin)}
+      />
+    </div>
+  </div>
+</div>
 
               <div className="flex gap-2 pt-2">
                 <Button 

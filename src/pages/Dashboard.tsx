@@ -12,6 +12,7 @@ import {
 } from 'recharts';
 import { startOfDay, endOfDay, startOfWeek, startOfMonth, subDays, format } from 'date-fns';
 import { es } from 'date-fns/locale';
+import { DatePicker } from '../components/ui/DatePicker';
 
 // --- Interfaces de Datos ---
 interface Kpis { totalVentas: number; gananciaNeta: number; cantidadVentas: number; ticketPromedio: number; }
@@ -84,20 +85,7 @@ export const Dashboard = () => {
     else if (tipo === 'mes') { setFechaDesde(startOfMonth(hoy)); setFechaHasta(endOfDay(hoy)); }
   };
 
-  // Manejo de Fechas Personalizadas (Inputs)
-  const handleCustomDesde = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (!e.target.value) return;
-    const [y, m, d] = e.target.value.split('-').map(Number);
-    setFechaDesde(startOfDay(new Date(y, m - 1, d)));
-    setRangoActivo('custom');
-  };
 
-  const handleCustomHasta = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (!e.target.value) return;
-    const [y, m, d] = e.target.value.split('-').map(Number);
-    setFechaHasta(endOfDay(new Date(y, m - 1, d)));
-    setRangoActivo('custom');
-  };
 
   return (
     <div className="flex flex-col space-y-6 h-full animate-in fade-in duration-500 pb-10">
@@ -132,18 +120,16 @@ export const Dashboard = () => {
 
             {/* Inputs Personalizados (Desde - Hasta) */}
             <div className="flex items-center gap-2 px-1 w-full sm:w-auto justify-between">
-              <input 
-                type="date" 
-                value={formatInputDate(fechaDesde)}
-                onChange={handleCustomDesde}
-                className={`text-xs font-bold bg-white border rounded-md px-2 py-1.5 outline-none focus:border-orange-500 transition-colors w-full sm:w-auto ${rangoActivo === 'custom' ? 'border-orange-300 text-orange-700' : 'border-slate-200 text-slate-600'}`}
+              <DatePicker 
+                value={fechaDesde} 
+                onChange={(d) => { setFechaDesde(startOfDay(d)); setRangoActivo('custom'); }}
+                className={rangoActivo === 'custom' ? 'border-orange-300 text-orange-700' : 'border-slate-200'}
               />
               <span className="text-slate-400 text-xs font-bold">a</span>
-              <input 
-                type="date" 
-                value={formatInputDate(fechaHasta)}
-                onChange={handleCustomHasta}
-                className={`text-xs font-bold bg-white border rounded-md px-2 py-1.5 outline-none focus:border-orange-500 transition-colors w-full sm:w-auto ${rangoActivo === 'custom' ? 'border-orange-300 text-orange-700' : 'border-slate-200 text-slate-600'}`}
+              <DatePicker 
+                value={fechaHasta} 
+                onChange={(d) => { setFechaHasta(endOfDay(d)); setRangoActivo('custom'); }}
+                className={rangoActivo === 'custom' ? 'border-orange-300 text-orange-700' : 'border-slate-200'}
               />
             </div>
           </div>
@@ -190,7 +176,7 @@ export const Dashboard = () => {
         {/* Evolución de Ventas */}
         <Card className="lg:col-span-2 p-5 shadow-sm min-h-[350px] flex flex-col">
           <h3 className="text-sm font-black text-slate-800 uppercase tracking-widest mb-6">Evolución de Ingresos</h3>
-          {cargando ? <div className="flex-1 bg-slate-100 animate-pulse rounded-lg"></div> : (
+          {cargando ? <div className="flex-1 min-h-[250px] bg-slate-100 animate-pulse rounded-lg"></div> : (
             <div className="flex-1 w-full h-full min-h-[250px]">
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={evolucion} margin={{ top: 5, right: 0, left: 0, bottom: 0 }}>
@@ -214,7 +200,7 @@ export const Dashboard = () => {
         {/* Medios de Pago */}
         <Card className="p-5 shadow-sm min-h-[350px] flex flex-col">
           <h3 className="text-sm font-black text-slate-800 uppercase tracking-widest mb-2">Distribución de Pagos</h3>
-          {cargando ? <div className="flex-1 bg-slate-100 animate-pulse rounded-lg mt-4"></div> : (
+          {cargando ? <div className="flex-1 min-h-[250px] bg-slate-100 animate-pulse rounded-lg mt-4"></div> : (
             <div className="flex-1 flex items-center justify-center relative min-h-[250px]">
               {mediosPago.length === 0 ? <p className="text-slate-400 font-bold text-sm">Sin datos en este rango</p> : (
                 <ResponsiveContainer width="100%" height="100%">
@@ -240,7 +226,7 @@ export const Dashboard = () => {
         {/* Top 10 Productos */}
         <Card className="lg:col-span-2 p-5 shadow-sm min-h-[350px]">
           <h3 className="text-sm font-black text-slate-800 uppercase tracking-widest mb-6">Top Productos Más Vendidos</h3>
-          {cargando ? <div className="h-64 bg-slate-100 animate-pulse rounded-lg"></div> : (
+          {cargando ? <div className="h-72 w-full bg-slate-100 animate-pulse rounded-lg"></div> : (
             <div className="h-72 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={topProductos} margin={{ top: 10, right: 10, left: 0, bottom: 20 }}>
