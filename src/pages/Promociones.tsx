@@ -7,6 +7,7 @@ import { Tag, Search, Calendar, Trash2, X, Edit2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { ConfirmModal } from '../components/ui/ConfirmModal';
 import { motion, AnimatePresence } from 'framer-motion';
+import { Select } from '../components/ui/Select';
 
 export const Promociones = () => {
   const [promociones, setPromociones] = useState<any[]>([]);
@@ -163,6 +164,11 @@ export const Promociones = () => {
       setIsBorrarModalOpen(false);
     }
   };
+  const opcionesTipoDescuento = [
+    { value: 'PORCENTAJE', label: 'Porcentaje (%)' },
+    { value: 'MONTO_FIJO', label: 'Descuento x Ítem ($)' },
+    { value: 'PRECIO_FIJO_COMBO', label: 'Precio Fijo Combo ($)' }
+  ];
 
   return (
     <div className="flex flex-col h-full animate-in fade-in duration-300">
@@ -324,17 +330,16 @@ export const Promociones = () => {
               <div className="grid grid-cols-2 gap-3">
                 <div className="flex flex-col gap-1">
                   <label className="text-slate-600 font-bold text-[10px] uppercase">Tipo Regla</label>
-                  <select 
-                    className="bg-white border border-slate-300 p-2.5 rounded-md font-bold text-[11px] outline-none focus:ring-2 focus:ring-orange-500"
-                    value={tipoDescuento} onChange={(e) => setTipoDescuento(e.target.value)}
-                  >
-                    <option value="PORCENTAJE">Porcentaje (%)</option>
-                    <option value="MONTO_FIJO">Descuento x Ítem ($)</option>
-                    <option value="PRECIO_FIJO_COMBO">Precio Fijo Combo ($)</option>
-                  </select>
+                  <Select 
+                    options={opcionesTipoDescuento}
+                    value={tipoDescuento}
+                    onChange={(valor) => setTipoDescuento(valor)}
+                    // Usamos triggerClassName para que se vea igual de alto que el Input de al lado
+                    triggerClassName="flex items-center justify-between w-full px-3 py-2.5 bg-white border border-slate-300 rounded-md font-bold text-[11px] text-slate-700 cursor-pointer hover:bg-orange-50 hover:border-orange-300 focus-within:ring-2 focus-within:ring-orange-500 focus-within:border-orange-500 transition-all"
+                  />
                 </div>
                 <Input label="Valor a descontar *" type="number" step="0.01" value={valorDescuento} onChange={(e) => setValorDescuento(e.target.value)} required />
-              </div>
+              </div>                
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="flex flex-col gap-1">

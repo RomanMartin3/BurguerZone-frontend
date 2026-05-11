@@ -5,6 +5,7 @@ import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
 import { Search, ArrowDownCircle, ArrowUpCircle, RefreshCw, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { Paginacion } from '../ui/Paginacion'; // <-- Importamos tu componente
+import { Select } from '../ui/Select';
 
 export const TabMovimientos = () => {
   const [movimientos, setMovimientos] = useState<any[]>([]);
@@ -86,6 +87,20 @@ export const TabMovimientos = () => {
       default: return 'bg-gray-100 text-gray-700';
     }
   };
+
+  const opcionesIngreso = [
+    { value: 'COMPRA', label: 'COMPRA (A Proveedor)' },
+    { value: 'AJUSTE', label: 'AJUSTE (Sobrante)' },
+    { value: 'DEVOLUCION', label: 'DEVOLUCIÓN (Cliente)' }
+  ];
+
+  const opcionesEgreso = [
+    { value: 'AJUSTE', label: 'AJUSTE (Merma/Rotura)' },
+    { value: 'DEVOLUCION', label: 'DEVOLUCIÓN (A Proveedor)' }
+  ];
+
+  // La variable que usaremos en el componente Select
+  const opcionesTipoMovimiento = esIngreso ? opcionesIngreso : opcionesEgreso;
 
   return (
     <div className="flex flex-col lg:flex-row gap-6 h-full animate-in fade-in duration-300">
@@ -187,13 +202,12 @@ export const TabMovimientos = () => {
               </div>
               <div className="flex flex-col gap-1 w-full">
                 <label className="text-slate-600 font-bold text-[10px] uppercase">Tipo de Registro *</label>
-                <select className="bg-white border border-slate-300 p-2 rounded-md font-bold text-sm" value={tipoMovimiento} onChange={(e) => setTipoMovimiento(e.target.value)} required>
-                  {esIngreso ? (
-                    <><option value="COMPRA">COMPRA (A Proveedor)</option><option value="AJUSTE">AJUSTE (Sobrante)</option><option value="DEVOLUCION">DEVOLUCION (Cliente)</option></>
-                  ) : (
-                    <><option value="AJUSTE">AJUSTE (Merma/Rotura)</option><option value="DEVOLUCION">DEVOLUCION (A Proveedor)</option></>
-                  )}
-                </select>
+                <Select 
+                  options={opcionesTipoMovimiento}
+                  value={tipoMovimiento}
+                  onChange={(valor) => setTipoMovimiento(valor)}
+                  triggerClassName="flex items-center justify-between w-full px-3 py-2 bg-white border border-slate-300 rounded-md font-bold text-sm text-slate-700 cursor-pointer hover:bg-orange-50 hover:border-orange-300 focus-within:ring-2 focus-within:ring-orange-500 focus-within:border-orange-500 transition-all"
+                />
               </div>
               <Input label="Cantidad *" type="number" step="0.01" required min="0.01" value={cantidad} onChange={(e) => setCantidad(e.target.value)} className="font-mono text-xl text-center h-12" autoFocus />
               <Input label="Motivo / Observación" value={motivo} onChange={(e) => setMotivo(e.target.value)} required />
