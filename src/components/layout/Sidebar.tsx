@@ -1,5 +1,5 @@
 import { NavLink, Link, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, ShoppingCart, Package, Wallet, Settings, LogOut, Receipt, ClipboardList, Gift } from 'lucide-react';
+import { LayoutDashboard, ShoppingCart, Package, Wallet, Settings, LogOut, Receipt, Gift } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
 interface SidebarProps {

@@ -137,12 +137,7 @@ export const ProductoFormModal = ({ isOpen, onClose, onGuardado, productoAEditar
     }
   };
 
-  // --- Helpers UI ---
-  const getAbreviatura = () => {
-    if (formData.unidadMedida === 'KG') return '(kg)';
-    if (formData.unidadMedida === 'LITRO') return '(L)';
-    return '(u.)';
-  };
+
 
   const getPlaceholderStock = () => {
     if (formData.unidadMedida === 'KG') return 'Ej: 2.5';

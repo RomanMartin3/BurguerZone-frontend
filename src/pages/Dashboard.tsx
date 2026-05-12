@@ -11,7 +11,6 @@ import {
   BarChart, Bar, PieChart, Pie, Cell, Legend
 } from 'recharts';
 import { startOfDay, endOfDay, startOfWeek, startOfMonth, subDays, format } from 'date-fns';
-import { es } from 'date-fns/locale';
 import { DatePicker } from '../components/ui/DatePicker';
 
 // --- Interfaces de Datos ---
@@ -44,7 +43,6 @@ export const Dashboard = () => {
 
   // Formateadores
   const formatIso = (date: Date) => format(date, "yyyy-MM-dd'T'HH:mm:ss");
-  const formatInputDate = (date: Date) => format(date, "yyyy-MM-dd");
   const formatDinero = (num: number) => new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS' }).format(num || 0);
 
   // Carga Centralizada (BFF)
@@ -248,7 +246,7 @@ export const Dashboard = () => {
                   />
                   
                   <Bar dataKey="cantidadVendida" radius={[4, 4, 0, 0]} barSize={40}>
-                    {topProductos.map((entry, index) => (
+                    {topProductos.map((_, index) => (
                       <Cell key={`cell-bar-${index}`} fill={COLORS[index % COLORS.length]} />
                     ))}
                   </Bar>
