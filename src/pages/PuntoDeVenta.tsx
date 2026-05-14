@@ -7,6 +7,7 @@ import { ShoppingCart, Search, Trash2, Plus, Minus, CreditCard, PackageOpen, Tag
 import { CobroModal } from '../components/pos/CobroModal';
 import { toast } from 'sonner';
 import { ConfirmModal } from '../components/ui/ConfirmModal';
+import { PesoModal } from '../components/pos/PesoModal';
 
 interface Producto {
   id: number;
@@ -14,6 +15,7 @@ interface Producto {
   sku: string;
   precioVentaActual: number;
   stockActual: number;
+  unidadMedida?: string;
 }
 
 interface ItemCarrito {
@@ -45,7 +47,9 @@ const PuntoDeVenta = () => {
   // Estado del Modal (separado)
   const [isCobroModalOpen, setIsCobroModalOpen] = useState(false);
   const [isVaciarModalOpen, setIsVaciarModalOpen] = useState(false);
-
+  const [isPesoModalOpen, setIsPesoModalOpen] = useState(false);
+  const [productoParaPeso, setProductoParaPeso] = useState<Producto | null>(null);
+ 
   const searchInputRef = useRef<HTMLInputElement>(null);
   const procesandoEscaneoRef = useRef(false);
 
@@ -204,16 +208,43 @@ const PuntoDeVenta = () => {
     }
   };
 
-  const agregarAlCarrito = (producto: Producto) => {
+  const agregarAlCarrito = (producto: Producto, cantidadExplicita?: number) => {
+    // 1. INTERCEPCIÓN: Si es pesable y no nos pasaron el peso todavía, abrimos el modal
+    if (!cantidadExplicita && (producto.unidadMedida === 'KG' || producto.unidadMedida === 'LITRO')) {
+      setProductoParaPeso(producto);
+      setIsPesoModalOpen(true);
+      return; // Cortamos la ejecución aquí
+    }
+
+    // 2. Si llegó hasta acá, es por unidad (1) o ya viene del modal con cantidad explícita
+    const cantidadFinal = cantidadExplicita || 1;
+
     setCarrito(prev => {
       const existe = prev.find(item => item.producto.id === producto.id);
-      if (existe) return prev.map(item => item.producto.id === producto.id ? { ...item, cantidad: item.cantidad + 1 } : item);
-      return [...prev, { producto, cantidad: 1, subtotal: producto.precioVentaActual, precioOriginal: producto.precioVentaActual, precioCobrado: producto.precioVentaActual }];
+      if (existe) {
+        return prev.map(item => item.producto.id === producto.id 
+            ? { ...item, cantidad: item.cantidad + cantidadFinal } 
+            : item);
+      }
+      return [...prev, { 
+        producto, 
+        cantidad: cantidadFinal, 
+        subtotal: producto.precioVentaActual * cantidadFinal, 
+        precioOriginal: producto.precioVentaActual, 
+        precioCobrado: producto.precioVentaActual 
+      }];
     });
-    setUltimoItemAgregadoId(producto.id); setTimeout(() => setUltimoItemAgregadoId(null), 1000);
-    setBusqueda(''); if (searchInputRef.current) searchInputRef.current.value = '';
-    setResultadosMultiples([]); setIndiceSeleccionado(-1); searchInputRef.current?.focus();
+
+    setUltimoItemAgregadoId(producto.id); 
+    setTimeout(() => setUltimoItemAgregadoId(null), 1000);
+    setBusqueda(''); 
+    if (searchInputRef.current) searchInputRef.current.value = '';
+    setResultadosMultiples([]); 
+    setIndiceSeleccionado(-1); 
+    searchInputRef.current?.focus();
   };
+
+  
 
   const modificarCantidad = (productoId: number, delta: number) => {
   setCarrito(prev => prev.map(item => {
@@ -345,10 +376,20 @@ const vaciarCarrito = () => {
                     {item.promoNombre && <span className="text-[10px] line-through text-slate-400 font-mono">${item.precioOriginal.toFixed(2)}</span>}
                     <span className={`font-mono font-bold ${item.promoNombre ? 'text-orange-600' : 'text-slate-500'}`}>${item.precioCobrado.toFixed(2)}</span>
                   </div>
-                  <div className="col-span-3 flex justify-center items-center gap-1">
-                    <button onClick={() => modificarCantidad(item.producto.id, -1)} className="w-10 h-10 flex items-center justify-center bg-slate-100 text-slate-600 hover:bg-orange-100 hover:text-orange-600 rounded-lg transition-colors active:scale-90 shadow-sm"><Minus size={20} strokeWidth={3} /></button>
-                    <span className="w-12 text-center font-black text-slate-900 text-2xl">{item.cantidad}</span>
-                    <button onClick={() => modificarCantidad(item.producto.id, 1)} className="w-10 h-10 flex items-center justify-center bg-slate-100 text-slate-600 hover:bg-orange-100 hover:text-orange-600 rounded-lg transition-colors active:scale-90 shadow-sm"><Plus size={20} strokeWidth={3} /></button>
+                    <div className="col-span-3 flex justify-center items-center gap-1">
+                      {item.producto.unidadMedida === 'KG' || item.producto.unidadMedida === 'LITRO' ? (
+                        // Vista para productos pesables (sin botones +/-)
+                        <span className="w-full text-center font-black text-orange-600 text-2xl">
+                          {item.cantidad.toFixed(3)} <span className="text-xs text-slate-500">{item.producto.unidadMedida}</span>
+                        </span>
+                      ) : (
+                        // Vista original para unidades (con botones +/-)
+                        <>
+                          <button onClick={() => modificarCantidad(item.producto.id, -1)} className="w-10 h-10 flex items-center justify-center bg-slate-100 text-slate-600 hover:bg-orange-100 hover:text-orange-600 rounded-lg transition-colors active:scale-90 shadow-sm"><Minus size={20} strokeWidth={3} /></button>
+                          <span className="w-12 text-center font-black text-slate-900 text-2xl">{item.cantidad}</span>
+                          <button onClick={() => modificarCantidad(item.producto.id, 1)} className="w-10 h-10 flex items-center justify-center bg-slate-100 text-slate-600 hover:bg-orange-100 hover:text-orange-600 rounded-lg transition-colors active:scale-90 shadow-sm"><Plus size={20} strokeWidth={3} /></button>
+                        </>
+                      )}
                   </div>
                   <div className="col-span-2 flex justify-end items-center gap-2">
                     <span className="font-mono font-black text-slate-900 text-lg">${item.subtotal.toFixed(2)}</span>
@@ -367,7 +408,13 @@ const vaciarCarrito = () => {
           <div className="space-y-4 mb-auto w-full">
             <div className="flex justify-between items-end border-b pb-2 border-slate-100">
               <span className="text-xs font-black text-slate-400 uppercase tracking-widest flex items-center gap-2">Artículos</span>
-              <span className="text-3xl font-black text-slate-900">{carritoCalculado.reduce((acc, i) => acc + i.cantidad, 0)}</span>
+              <span className="text-3xl font-black text-slate-900">
+                {carritoCalculado.reduce((acc, item) => {
+                  const esGranel = item.producto.unidadMedida === 'KG' || item.producto.unidadMedida === 'LITRO';
+                  // Si es a granel, suma 1 (un bulto/bolsa). Si es por unidad, suma la cantidad (ej: 3 cocas).
+                  return acc + (esGranel ? 1 : item.cantidad);
+                }, 0)}
+              </span>
             </div>
             <div className="flex justify-between items-end border-b pb-2 border-slate-100">
               <span className="text-xs font-black text-slate-400 uppercase tracking-widest">Subtotal Bruto</span>
@@ -416,6 +463,20 @@ const vaciarCarrito = () => {
         mensaje="Se eliminarán todos los productos escaneados. Esta acción no se puede deshacer."
         textoConfirmar="Sí, vaciar carrito"
       />
+
+       <PesoModal
+          isOpen={isPesoModalOpen}
+          producto={productoParaPeso}
+          onClose={() => { 
+            setIsPesoModalOpen(false); 
+            searchInputRef.current?.focus(); 
+          }}
+          onConfirm={(peso) => {
+            if (productoParaPeso) agregarAlCarrito(productoParaPeso, peso);
+            setIsPesoModalOpen(false);
+            setProductoParaPeso(null);
+          }}
+        />
 
     </div>
   );
