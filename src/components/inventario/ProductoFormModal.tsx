@@ -15,17 +15,14 @@ interface ProductoFormModalProps {
 export const ProductoFormModal = ({ isOpen, onClose, onGuardado, productoAEditar }: ProductoFormModalProps) => {
   
   const [cargando, setCargando] = useState(false);
-  
-
   const [categorias, setCategorias] = useState<any[]>([]);
   const [proveedores, setProveedores] = useState<any[]>([]);
-  
 
   const [formData, setFormData] = useState({
     nombre: '',
     descripcion: '', 
     sku: '',
-    codigoBarra: '', // FIX: Separamos el código de barras del SKU
+    codigoBarra: '', 
     costoActual: '',
     margenGanancia: '50',
     precioVentaActual: '',
@@ -40,18 +37,17 @@ export const ProductoFormModal = ({ isOpen, onClose, onGuardado, productoAEditar
   useEffect(() => {
     if (isOpen) {
       apiFetch<any[]>(`/categorias`).then(setCategorias).catch(() => {
-        toast.error("Error al cargar categorías"); // <-- Agregado
+        toast.error("Error al cargar categorías");
       });
       apiFetch<any[]>(`/proveedores`).then(setProveedores).catch(() => {
-        toast.error("Error al cargar proveedores"); // <-- Agregado
+        toast.error("Error al cargar proveedores");
       });
     }
   }, [isOpen]);
 
   useEffect(() => {
     if (productoAEditar) {
-      // Nota: Si tu backend devuelve el código de barras en un array (porque un producto puede tener varios), 
-      // acá tomamos el primero. Si lo devuelve como string directo, se mapea igual.
+      // Extraemos el primer código de la lista si existe, para mostrarlo en el input
       const codigoPrincipal = productoAEditar.codigosBarra && productoAEditar.codigosBarra.length > 0 
         ? productoAEditar.codigosBarra[0].codigoBarra 
         : (productoAEditar.codigoBarra || '');
@@ -78,7 +74,6 @@ export const ProductoFormModal = ({ isOpen, onClose, onGuardado, productoAEditar
         categoriaId: '', proveedorId: '', unidadMedida: 'UNIDAD'
       });
     }
-    
   }, [productoAEditar, isOpen]);
 
   useEffect(() => {
@@ -90,17 +85,35 @@ export const ProductoFormModal = ({ isOpen, onClose, onGuardado, productoAEditar
     }
   }, [formData.costoActual, formData.margenGanancia]);
 
+  // Bloquea comandos del navegador disparados por el escáner (Ctrl+J)
+  const handleBarcodeKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if ((e.ctrlKey || e.metaKey) && (e.key === 'j' || e.key === 'J')) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    // Evita que el 'Enter' final del escáner envíe el formulario prematuramente
+    if (e.key === 'Enter') {
+      e.preventDefault();
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setCargando(true);
-    
 
+    // Ajustamos el payload al DTO del backend (ProductoRequestDTO)
     const payload = {
-      id: productoAEditar?.id || null, // Si hay ID, Spring Boot hará un UPDATE automáticamente
+      id: productoAEditar?.id || null,
       nombre: formData.nombre,
       descripcion: formData.descripcion, 
       sku: formData.sku,
-      codigoBarra: formData.codigoBarra,
+      // El backend espera una lista de objetos CodigoBarraDTO
+      codigosBarra: formData.codigoBarra.trim() !== "" ? [
+        { 
+          codigo: formData.codigoBarra.trim(), 
+          cantidadADescontar: 1 
+        }
+      ] : [],
       costoActual: Number(formData.costoActual),
       margenGanancia: Number(formData.margenGanancia),
       precioVentaActual: Number(formData.precioVentaActual),
@@ -113,38 +126,26 @@ export const ProductoFormModal = ({ isOpen, onClose, onGuardado, productoAEditar
     };
 
     try {
-      // Usamos EXACTAMENTE tu ruta original que hace el Upsert
       await apiFetch('/productos', {
         method: 'POST',
         body: JSON.stringify(payload)
       });
       
-      // Lanzamos el toast correcto dependiendo de si estábamos editando o creando
-      if (productoAEditar) {
-        toast.success('Producto actualizado correctamente');
-      } else {
-        toast.success('Nuevo producto registrado en el inventario');
-      }
-      
+      toast.success(productoAEditar ? 'Producto actualizado correctamente' : 'Nuevo producto registrado');
       onGuardado();
       onClose();
     } catch (err: any) {
-      const msjError = err.message || "Error al guardar el producto";
-      
-      toast.error(msjError);
+      toast.error(err.message || "Error al guardar el producto");
     } finally {
       setCargando(false);
     }
   };
-
-
 
   const getPlaceholderStock = () => {
     if (formData.unidadMedida === 'KG') return 'Ej: 2.5';
     if (formData.unidadMedida === 'LITRO') return 'Ej: 1.5';
     return 'Ej: 10';
   };
-  
 
   if (!isOpen) return null;
 
@@ -164,9 +165,6 @@ export const ProductoFormModal = ({ isOpen, onClose, onGuardado, productoAEditar
         </div>
 
         <div className="flex-1 overflow-y-auto p-6">
-          
-        
-
           <form id="producto-form" onSubmit={handleSubmit} className="space-y-5">
             <div>
               <Input
@@ -185,9 +183,7 @@ export const ProductoFormModal = ({ isOpen, onClose, onGuardado, productoAEditar
               />
             </div>
             
-            {/* FIX: Fila de Identificadores y Stock reacomodada */}
             <div className="grid grid-cols-12 gap-4">
-              
               <div className="col-span-3">
                 <Input
                   label="SKU (Interno)"
@@ -203,6 +199,7 @@ export const ProductoFormModal = ({ isOpen, onClose, onGuardado, productoAEditar
                   label="Cód. de Barras"
                   value={formData.codigoBarra}
                   onChange={(e) => setFormData({...formData, codigoBarra: e.target.value})}
+                  onKeyDown={handleBarcodeKeyDown}
                   placeholder="Escanee aquí..."
                   className="font-mono text-sm border-orange-200 focus:border-orange-500"
                 />
@@ -234,7 +231,6 @@ export const ProductoFormModal = ({ isOpen, onClose, onGuardado, productoAEditar
                   placeholder={getPlaceholderStock()}
                   className={`text-center font-bold ${productoAEditar ? 'bg-slate-100 text-slate-400 cursor-not-allowed border-slate-200' : 'bg-slate-50 focus:bg-white'}`}
                 />
-                
                 {productoAEditar && (
                   <>
                     <Lock size={12} className="absolute right-2 top-[34px] text-slate-400" />
@@ -322,7 +318,6 @@ export const ProductoFormModal = ({ isOpen, onClose, onGuardado, productoAEditar
             {cargando ? 'Guardando...' : <><Save size={18} /> Guardar Producto</>}
           </Button>
         </div>
-
       </div>
     </div>
   );
