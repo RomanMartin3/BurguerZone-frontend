@@ -298,25 +298,34 @@ const PuntoDeVenta = () => {
     setTimeout(() => searchInputRef.current?.focus(), 50);
   };
 
-  const confirmarVenta = async (metodoPago: string) => {
+  const confirmarVenta = async (pagos: any[], clienteId: number | null) => {
     if (carrito.length === 0 || !cajaActual) return;
     setCargandoCobro(true);
+    
     try {
+      const payload = {
+        sesionCajaId: cajaActual.id, 
+        totalEsperado: totalVenta,
+        clienteId: clienteId, // <-- Ahora pasamos el cliente al Backend
+        items: carrito.map(item => ({ 
+          productoId: item.producto.id, 
+          cantidad: item.cantidad 
+        })),
+        pagos: pagos // <-- Enviamos el array completo de pagos mixtos
+      };
+
       const response = await apiFetch<any>('/ventas', {
         method: 'POST',
-        body: JSON.stringify({
-          sesionCajaId: cajaActual.id, totalEsperado: totalVenta,
-          items: carrito.map(item => ({ productoId: item.producto.id, cantidad: item.cantidad })),
-          pagos: [{ tipoPago: metodoPago, monto: totalVenta }]
-        })
+        body: JSON.stringify(payload)
       });
+      
       setCarrito([]); 
       setIsCobroModalOpen(false);
       toast.success(`Venta #${response.id} procesada exitosamente`);
-    } catch (error) { 
-      toast.error("Error al procesar la venta");
-    } 
-    finally { 
+      
+    } catch (error: any) { 
+      toast.error(error.message || "Error al procesar la venta. Intente nuevamente."); 
+    } finally { 
       setCargandoCobro(false); 
       setTimeout(() => searchInputRef.current?.focus(), 100); 
     }
