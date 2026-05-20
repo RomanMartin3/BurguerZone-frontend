@@ -14,6 +14,7 @@ import { GestionCaja } from './pages/GestionCaja';
 import { HistorialVentas } from './pages/HistorialVentas';
 import { Promociones } from './pages/Promociones';
 import { Toaster } from 'sonner';
+import Clientes from './pages/Clientes';
 
 const AuthGuard = ({ children }: { children: ReactNode }) => {
   const { token } = useAuth();
@@ -55,6 +56,7 @@ function App() {
               <Route path="/historial" element={<HistorialVentas />} />
               <Route path="/inventario" element={<Inventario />} />
               <Route path="/promociones" element={<Promociones />} />
+              <Route path="/clientes" element={<Clientes />} />
               
               {/* EL CENTRO DE CONTROL DE CAJA SIEMPRE ES ACCESIBLE */}
               <Route path="/caja" element={<GestionCaja />} />
