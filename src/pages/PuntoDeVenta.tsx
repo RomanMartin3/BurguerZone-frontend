@@ -321,7 +321,7 @@ const PuntoDeVenta = () => {
       
       setCarrito([]); 
       setIsCobroModalOpen(false);
-      toast.success(`Venta #${response.id} procesada exitosamente`);
+      toast.success(`Venta #${response.numeroVenta} procesada exitosamente`);
       
     } catch (error: any) { 
       toast.error(error.message || "Error al procesar la venta. Intente nuevamente."); 
