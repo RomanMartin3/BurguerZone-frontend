@@ -65,7 +65,7 @@ export const HistorialVentas = () => {
     return fecha.toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' });
   };
 
-  const filtradas = ventas.filter(v => v.id.toString().includes(busqueda));
+  const filtradas = ventas.filter(v => v.numeroVenta.toString().includes(busqueda));
 
   return (
     <div className="flex flex-col h-full animate-in fade-in duration-300">
@@ -116,7 +116,7 @@ export const HistorialVentas = () => {
                     onClick={() => setVentaSeleccionada(venta)}
                     className={`cursor-pointer transition-colors ${ventaSeleccionada?.id === venta.id ? 'bg-orange-50' : 'hover:bg-slate-50'}`}
                   >
-                    <td className="px-6 py-3 font-mono font-bold text-slate-900">#{venta.id}</td>
+                    <td className="px-6 py-3 font-mono font-bold text-slate-900">#{venta.numeroVenta}</td>
                     <td className="px-6 py-3 text-sm text-slate-500 flex items-center gap-1">
                       <Clock size={14} /> {formatearFecha(venta.fechaVenta || venta.fecha)}
                     </td>
@@ -164,7 +164,7 @@ export const HistorialVentas = () => {
 
                   <div className="text-center mb-6 border-b-2 border-dashed border-slate-300 pb-4">
                     <h3 className="font-black text-xl tracking-tighter">TINMARKET</h3>
-                    <p className="text-xs text-slate-500 font-mono mt-1">TICKET Nº {ventaSeleccionada.id}</p>
+                    <p className="text-xs text-slate-500 font-mono mt-1">TICKET Nº {ventaSeleccionada.numeroVenta}</p>
                     <p className="text-xs text-slate-500 font-mono">{formatearFecha(ventaSeleccionada.fechaVenta || ventaSeleccionada.fecha)}</p>
                   </div>
 
@@ -215,7 +215,7 @@ export const HistorialVentas = () => {
         onClose={() => setIsConfirmModalOpen(false)}
         onConfirm={confirmarAnulacion}
         titulo="¿Anular Venta?"
-        mensaje={`¿Estás seguro de ANULAR la Venta #${ventaSeleccionada?.id}? Los productos serán devueltos automáticamente al stock y la caja se actualizará.`}
+        mensaje={`¿Estás seguro de ANULAR la Venta #${ventaSeleccionada?.numeroVenta}? Los productos serán devueltos automáticamente al stock y la caja se actualizará.`}
         textoConfirmar="Sí, anular venta"
       />
       
