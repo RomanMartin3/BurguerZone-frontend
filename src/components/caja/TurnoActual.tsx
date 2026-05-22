@@ -9,7 +9,7 @@ import { Input } from '../ui/Input';
 import { TicketCierre } from './TicketCierre';
 import { ModalMovimiento } from './ModalMovimiento';
 import { toast } from 'sonner';
-import { Lock, AlertCircle, DollarSign, Wallet, ShieldCheck, Clock, ArrowDownCircle, ArrowUpCircle } from 'lucide-react';
+import { Lock, AlertCircle, Wallet, ShieldCheck, Clock, ArrowDownCircle, ArrowUpCircle } from 'lucide-react';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 
@@ -22,7 +22,8 @@ export const TurnoActual = ({ requireAperturaMsg }: { requireAperturaMsg?: boole
   const [error, setError] = useState<string | null>(null);
   const [ticketCierre, setTicketCierre] = useState<any | null>(null);
 
-  // Estados del Modal
+  // Estados del Modalnpm run build 
+  
   const [isMovModalOpen, setIsMovModalOpen] = useState(false);
   const [tipoMov, setTipoMov] = useState<'EGRESO' | 'INGRESO'>('EGRESO');
 
