@@ -29,7 +29,7 @@ export const CobroModal = ({ isOpen, onClose, totalVenta, onConfirmar, cargando 
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
-      {/* Fondo oscuro y difuminado común a ambas vistas */}
+      {/* Fondo oscuro y difuminado común a ambas vistas. Mantenemos el contraste alto para enfocar la vista en el modal */}
       <div className="absolute inset-0 bg-slate-950/70 backdrop-blur-sm transition-opacity" onClick={onClose}></div>
       
       {!isPagoMultiple ? (
