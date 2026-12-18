@@ -1,38 +1,58 @@
-// src/pages/GestionCaja.tsx
 import { useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { Wallet, History, Activity } from 'lucide-react';
+import { History, Activity } from 'lucide-react';
 import { TurnoActual } from '../components/caja/TurnoActual';
 import { HistorialCajas } from '../components/caja/HistorialCajas';
 
+interface CajaLocationState {
+  requireApertura?: boolean;
+}
+
 export const GestionCaja = () => {
   const location = useLocation();
-  const requireAperturaMsg = location.state?.requireApertura;
+  const state = location.state as CajaLocationState | null;
+  const requireAperturaMsg = state?.requireApertura;
   const [activeTab, setActiveTab] = useState<'actual' | 'historial'>('actual');
 
   return (
-    <div className="flex flex-col h-[calc(100vh-6rem)] animate-in fade-in duration-300">
-      <div className="mb-2 shrink-0">
-        <h1 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
-          <Wallet size={28} className="text-orange-600" /> Control de Caja
-        </h1>
-        <p className="text-sm font-medium text-slate-500 mt-1 mb-4">Gestione la apertura, arqueo y auditoría de la caja registradora.</p>
-        
-        <div className="flex gap-4 border-b border-slate-200">
-          <button 
+    <div className="h-full flex flex-col bg-surface-base text-ink-primary gap-4 overflow-hidden">
+      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-surface-line pb-4 shrink-0">
+        <div>
+          <h1 className="font-condensed font-bold text-3xl uppercase tracking-wide text-ink-primary">
+            Control de Caja
+          </h1>
+          <p className="text-base text-ink-secondary">
+            Apertura de turno, retiros/ingresos, arqueo y auditoría de cierres.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
             onClick={() => setActiveTab('actual')}
-            className={`px-4 py-3 font-bold text-sm flex items-center gap-2 border-b-2 transition-all ${activeTab === 'actual' ? 'border-orange-600 text-orange-600' : 'border-transparent text-slate-500 hover:text-slate-800'}`}
+            className={`px-4 py-2.5 border font-bold text-base flex items-center gap-2 ${
+              activeTab === 'actual'
+                ? 'border-brand-cyan bg-brand-cyan/15 text-brand-cyan'
+                : 'border-surface-line bg-surface-card text-ink-primary hover:border-ink-secondary'
+            }`}
           >
-            <Activity size={18} /> Turno Actual
+            <Activity size={18} />
+            <span>Turno actual</span>
           </button>
-          <button 
+          <button
+            type="button"
             onClick={() => setActiveTab('historial')}
-            className={`px-4 py-3 font-bold text-sm flex items-center gap-2 border-b-2 transition-all ${activeTab === 'historial' ? 'border-orange-600 text-orange-600' : 'border-transparent text-slate-500 hover:text-slate-800'}`}
+            className={`px-4 py-2.5 border font-bold text-base flex items-center gap-2 ${
+              activeTab === 'historial'
+                ? 'border-brand-cyan bg-brand-cyan/15 text-brand-cyan'
+                : 'border-surface-line bg-surface-card text-ink-primary hover:border-ink-secondary'
+            }`}
           >
-            <History size={18} /> Historial de Turnos
+            <History size={18} />
+            <span>Historial de turnos</span>
           </button>
         </div>
-      </div>
+      </header>
 
       <div className="flex-1 min-h-0 overflow-y-auto">
         {activeTab === 'actual' ? (

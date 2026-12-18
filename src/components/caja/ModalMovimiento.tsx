@@ -1,8 +1,5 @@
-// src/components/caja/ModalMovimiento.tsx
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { apiFetch } from '../../services/api';
-import { Input } from '../ui/Input';
-import { Button } from '../ui/Button';
 import { ArrowDownCircle, ArrowUpCircle, X } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -16,48 +13,162 @@ export const ModalMovimiento = ({ isOpen, onClose, tipo }: ModalMovimientoProps)
   const [monto, setMonto] = useState('');
   const [motivo, setMotivo] = useState('');
   const [procesando, setProcesando] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setMonto('');
+    setMotivo('');
+    setError(null);
+  }, [isOpen, tipo]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
+
+  const isEgreso = tipo === 'EGRESO';
 
   const procesarMovimiento = async (e: React.FormEvent) => {
     e.preventDefault();
     setProcesando(true);
+    setError(null);
     try {
       await apiFetch('/cajas/actual/movimientos', {
         method: 'POST',
-        body: JSON.stringify({ monto: Number(monto), tipoMovimiento: tipo, motivo: motivo.trim() })
+        body: JSON.stringify({
+          monto: Number(monto),
+          tipoMovimiento: tipo,
+          motivo: motivo.trim(),
+        }),
       });
-      toast.success(tipo === 'EGRESO' ? "Retiro registrado" : "Ingreso registrado");
+      toast.success(isEgreso ? 'Retiro registrado' : 'Ingreso registrado');
       onClose();
-    } catch (err: any) {
-      toast.error(err.message || "Error al registrar movimiento");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Error al registrar movimiento';
+      setError(msg);
+      toast.error(msg);
     } finally {
       setProcesando(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-      <div className="bg-white rounded-xl shadow-2xl w-full max-w-md overflow-hidden flex flex-col">
-        <div className={`p-4 flex justify-between items-center text-white ${tipo === 'EGRESO' ? 'bg-red-600' : 'bg-green-600'}`}>
-          <h3 className="font-black text-lg flex items-center gap-2">
-            {tipo === 'EGRESO' ? <><ArrowDownCircle size={20}/> Retirar Efectivo</> : <><ArrowUpCircle size={20}/> Ingresar Efectivo</>}
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-surface-base/80 p-4">
+      <div
+        role="dialog"
+        aria-modal="true"
+        className={`w-full max-w-md bg-surface-card border flex flex-col ${
+          isEgreso ? 'border-brand-danger' : 'border-brand-veggie'
+        }`}
+      >
+        <div className="p-4 border-b border-surface-line bg-surface-base flex justify-between items-center">
+          <h3
+            className={`font-condensed font-bold text-2xl uppercase flex items-center gap-2 ${
+              isEgreso ? 'text-brand-danger' : 'text-brand-veggie'
+            }`}
+          >
+            {isEgreso ? (
+              <>
+                <ArrowDownCircle size={20} />
+                <span>Retirar efectivo</span>
+              </>
+            ) : (
+              <>
+                <ArrowUpCircle size={20} />
+                <span>Ingresar efectivo</span>
+              </>
+            )}
           </h3>
-          <button onClick={onClose} className="text-white/70 hover:text-white"><X size={20} /></button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 border border-surface-line text-ink-secondary hover:text-ink-primary"
+            aria-label="Cerrar"
+          >
+            <X size={18} />
+          </button>
         </div>
-        <form onSubmit={procesarMovimiento} className="p-6 space-y-5">
-          <Input label="Monto ($) *" type="number" step="0.01" required value={monto} onChange={(e) => setMonto(e.target.value)} />
+
+        <form onSubmit={(e) => void procesarMovimiento(e)} className="p-5 space-y-4">
+          {error && (
+            <div
+              role="alert"
+              className="p-3 bg-surface-base border border-brand-danger text-brand-danger text-sm font-bold"
+            >
+              {error}
+            </div>
+          )}
+
           <div className="space-y-1">
-            <label className="text-xs font-black text-slate-500 uppercase ml-1">Motivo / Descripción *</label>
-            <textarea 
-              required value={motivo} onChange={(e) => setMotivo(e.target.value)} 
-              placeholder={tipo === 'EGRESO' ? "Ej: Pago a proveedor, viáticos..." : "Ej: Cambio extra"}
-              className="w-full border-2 border-slate-200 rounded-lg p-3 text-sm focus:border-orange-500 outline-none resize-none h-24"
+            <label
+              htmlFor="mov-monto"
+              className="block text-sm font-bold uppercase text-ink-secondary"
+            >
+              Monto ($) *
+            </label>
+            <input
+              id="mov-monto"
+              type="number"
+              step="1"
+              min="1"
+              required
+              autoFocus
+              value={monto}
+              onChange={(e) => setMonto(e.target.value)}
+              placeholder="Ej: 5000"
+              className="w-full px-3 py-3 bg-surface-base border border-surface-line text-ink-primary font-condensed font-bold text-3xl text-right tabular-nums focus:outline-none focus:border-brand-cyan"
             />
           </div>
-          <Button type="submit" disabled={procesando || !monto || !motivo} className={`w-full h-12 text-white font-black ${tipo === 'EGRESO' ? 'bg-red-600 hover:bg-red-700' : 'bg-green-600 hover:bg-green-700'}`}>
-            {procesando ? 'Registrando...' : 'Confirmar Operación'}
-          </Button>
+
+          <div className="space-y-1">
+            <label
+              htmlFor="mov-motivo"
+              className="block text-sm font-bold uppercase text-ink-secondary"
+            >
+              Motivo / Descripción *
+            </label>
+            <textarea
+              id="mov-motivo"
+              required
+              value={motivo}
+              onChange={(e) => setMotivo(e.target.value)}
+              placeholder={
+                isEgreso ? 'Ej: Pago a proveedor, compra de hielo...' : 'Ej: Cambio extra'
+              }
+              className="w-full bg-surface-base border border-surface-line p-3 text-base text-ink-primary placeholder:text-ink-secondary focus:outline-none focus:border-brand-cyan resize-none h-24"
+            />
+          </div>
+
+          <div className="pt-2 border-t border-surface-line flex gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-3 border border-surface-line bg-surface-base text-ink-primary font-bold text-base"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={procesando || !monto || !motivo.trim()}
+              className={`flex-1 py-3 px-4 font-bold text-base uppercase disabled:opacity-50 ${
+                isEgreso
+                  ? 'bg-brand-danger text-ink-primary hover:opacity-90'
+                  : 'bg-brand-orange text-surface-base hover:opacity-90'
+              }`}
+            >
+              {procesando ? 'Registrando...' : 'Confirmar operación'}
+            </button>
+          </div>
         </form>
       </div>
     </div>

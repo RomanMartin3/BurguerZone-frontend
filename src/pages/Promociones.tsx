@@ -1,156 +1,244 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { apiFetch } from '../services/api';
-import { Card } from '../components/ui/Card';
-import { Button } from '../components/ui/Button';
-import { Input } from '../components/ui/Input';
-import { Tag, Search, Calendar, Trash2, X, Edit2 } from 'lucide-react';
+import { Search, Calendar, Trash2, X, Edit2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { ConfirmModal } from '../components/ui/ConfirmModal';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Select } from '../components/ui/Select';
-import { DatePicker } from '../components/ui/DatePicker';
-import { format } from 'date-fns';
-import { TimePicker } from '../components/ui/TimePicker';
+import { formatPrice } from '../utils/formatters';
+
+interface ProductoBusqueda {
+  id: number;
+  nombre: string;
+}
+
+interface ReglaPromo {
+  id: number;
+  cantidadNecesaria: number;
+  producto?: {
+    id: number;
+    nombre: string;
+  };
+}
+
+interface PromocionItem {
+  id: number;
+  nombre: string;
+  tipoDescuento: 'PORCENTAJE' | 'MONTO_FIJO' | 'PRECIO_FIJO_COMBO' | string;
+  valorDescuento: number;
+  fechaInicio: string;
+  fechaFin: string;
+  activa: boolean;
+  reglas?: ReglaPromo[];
+}
+
+interface ProductoSeleccionado {
+  id: number;
+  nombre: string;
+  cantidad: number;
+}
+
+const getLocalDateString = (d: Date): string => {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+};
+
+const getLocalTimeString = (d: Date): string => {
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+};
 
 export const Promociones = () => {
-  const [promociones, setPromociones] = useState<any[]>([]);
+  const [promociones, setPromociones] = useState<PromocionItem[]>([]);
   const [cargandoLista, setCargandoLista] = useState(true);
+  const [errorLista, setErrorLista] = useState<string | null>(null);
 
-  // Estados de Búsqueda
   const [busquedaProd, setBusquedaProd] = useState('');
-  const [resultados, setResultados] = useState<any[]>([]);
+  const [resultados, setResultados] = useState<ProductoBusqueda[]>([]);
   const [buscando, setBuscando] = useState(false);
-  const searchTimeoutRef = useRef<any>(null);
-  
-  const [productosSeleccionados, setProductosSeleccionados] = useState<{id: number, nombre: string, cantidad: number}[]>([]);
-  
-  // Estados de interfaz
+  const searchTimeoutRef = useRef<number | null>(null);
+
+  const [productosSeleccionados, setProductosSeleccionados] = useState<ProductoSeleccionado[]>([]);
+
   const [editandoId, setEditandoId] = useState<number | null>(null);
   const [isBorrarModalOpen, setIsBorrarModalOpen] = useState(false);
   const [idABorrar, setIdABorrar] = useState<number | null>(null);
 
-  // Formulario
-  const [nombre, setNombre] = useState('');
-  const [tipoDescuento, setTipoDescuento] = useState('PORCENTAJE');
-  const [valorDescuento, setValorDescuento] = useState('');
-  
   const hoy = new Date();
   const unaSemana = new Date();
   unaSemana.setDate(hoy.getDate() + 7);
-  
-  const [fechaInicio, setFechaInicio] = useState(hoy.toISOString().slice(0, 16));
-  const [fechaFin, setFechaFin] = useState(unaSemana.toISOString().slice(0, 16));
+
+  const [nombre, setNombre] = useState('');
+  const [tipoDescuento, setTipoDescuento] = useState('PORCENTAJE');
+  const [valorDescuento, setValorDescuento] = useState('');
+  const [fechaInicioDate, setFechaInicioDate] = useState(() => getLocalDateString(hoy));
+  const [fechaInicioTime, setFechaInicioTime] = useState(() => getLocalTimeString(hoy));
+  const [fechaFinDate, setFechaFinDate] = useState(() => getLocalDateString(unaSemana));
+  const [fechaFinTime, setFechaFinTime] = useState(() => getLocalTimeString(unaSemana));
   const [guardando, setGuardando] = useState(false);
 
-  const cargarPromociones = async () => {
+  const cargarPromociones = useCallback(async () => {
     setCargandoLista(true);
+    setErrorLista(null);
     try {
-      const data = await apiFetch<any[]>(`/promociones`);
+      const data = await apiFetch<PromocionItem[]>('/promociones');
       setPromociones(data);
-    } catch (error) { console.error(error); } finally { setCargandoLista(false); }
-  };
+    } catch (err) {
+      setErrorLista(
+        err instanceof Error ? err.message : 'No se pudieron cargar las promociones.'
+      );
+    } finally {
+      setCargandoLista(false);
+    }
+  }, []);
 
-  useEffect(() => { cargarPromociones(); }, []);
+  useEffect(() => {
+    void cargarPromociones();
+  }, [cargarPromociones]);
 
   useEffect(() => {
     const query = busquedaProd.trim();
-    if (query.length < 2) { setResultados([]); return; }
-    if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
-    searchTimeoutRef.current = setTimeout(async () => {
+    if (query.length < 2) {
+      setResultados([]);
+      return;
+    }
+    if (searchTimeoutRef.current !== null) {
+      window.clearTimeout(searchTimeoutRef.current);
+    }
+    searchTimeoutRef.current = window.setTimeout(async () => {
       setBuscando(true);
       try {
-        const prods = await apiFetch<any[]>(`/productos/search?query=${query}`);
+        const prods = await apiFetch<ProductoBusqueda[]>(`/productos/search?query=${query}`);
         setResultados(prods);
-      } catch (error) { console.error(error); } finally { setBuscando(false); }
-    }, 300);
-    return () => clearTimeout(searchTimeoutRef.current);
+      } catch {
+        setResultados([]);
+      } finally {
+        setBuscando(false);
+      }
+    }, 250);
+    return () => {
+      if (searchTimeoutRef.current !== null) {
+        window.clearTimeout(searchTimeoutRef.current);
+      }
+    };
   }, [busquedaProd]);
 
-  const agregarProducto = (prod: any) => {
-    if (!productosSeleccionados.find(p => p.id === prod.id)) {
-      setProductosSeleccionados([...productosSeleccionados, { id: prod.id, nombre: prod.nombre, cantidad: 1 }]);
+  const agregarProducto = (prod: ProductoBusqueda) => {
+    if (!productosSeleccionados.some((p) => p.id === prod.id)) {
+      setProductosSeleccionados((prev) => [
+        ...prev,
+        { id: prod.id, nombre: prod.nombre, cantidad: 1 },
+      ]);
     }
     setBusquedaProd('');
     setResultados([]);
   };
 
   const removerProducto = (id: number) => {
-    setProductosSeleccionados(productosSeleccionados.filter(p => p.id !== id));
+    setProductosSeleccionados((prev) => prev.filter((p) => p.id !== id));
   };
 
   const modificarCantidad = (id: number, cantidadStr: string) => {
-    const cant = Math.max(1, Number(cantidadStr));
-    setProductosSeleccionados(prev => prev.map(p => p.id === id ? { ...p, cantidad: cant } : p));
+    const cant = Math.max(1, Number(cantidadStr) || 1);
+    setProductosSeleccionados((prev) =>
+      prev.map((p) => (p.id === id ? { ...p, cantidad: cant } : p))
+    );
   };
 
-  const prepararEdicion = (promo: any) => {
+  const prepararEdicion = (promo: PromocionItem) => {
     setEditandoId(promo.id);
     setNombre(promo.nombre);
     setTipoDescuento(promo.tipoDescuento);
-    setValorDescuento(promo.valorDescuento.toString());
-    setFechaInicio(promo.fechaInicio.slice(0, 16));
-    setFechaFin(promo.fechaFin.slice(0, 16));
-    
+    setValorDescuento(String(promo.valorDescuento));
+
+    const [iniDate, iniTimeRaw] = promo.fechaInicio.split('T');
+    const [finDate, finTimeRaw] = promo.fechaFin.split('T');
+    if (iniDate) setFechaInicioDate(iniDate);
+    if (iniTimeRaw) setFechaInicioTime(iniTimeRaw.slice(0, 5));
+    if (finDate) setFechaFinDate(finDate);
+    if (finTimeRaw) setFechaFinTime(finTimeRaw.slice(0, 5));
+
     if (promo.reglas) {
-      setProductosSeleccionados(promo.reglas.map((r: any) => ({
-        id: r.producto.id,
-        nombre: r.producto.nombre,
-        cantidad: r.cantidadNecesaria || 1
-      })));
+      setProductosSeleccionados(
+        promo.reglas
+          .filter((r) => Boolean(r.producto))
+          .map((r) => ({
+            id: r.producto!.id,
+            nombre: r.producto!.nombre,
+            cantidad: r.cantidadNecesaria || 1,
+          }))
+      );
     }
-    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const cancelarEdicion = () => {
+    const now = new Date();
+    const nextWeek = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
     setEditandoId(null);
     setNombre('');
     setValorDescuento('');
     setProductosSeleccionados([]);
-    setFechaInicio(new Date().toISOString().slice(0, 16));
-    setFechaFin(new Date(Date.now() + 7*24*60*60*1000).toISOString().slice(0, 16));
+    setFechaInicioDate(getLocalDateString(now));
+    setFechaInicioTime(getLocalTimeString(now));
+    setFechaFinDate(getLocalDateString(nextWeek));
+    setFechaFinTime(getLocalTimeString(nextWeek));
   };
 
   const handleRegistrar = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (productosSeleccionados.length === 0 || !nombre || !valorDescuento) {
-        toast.error("Completá todos los campos y agregá al menos un producto.");
-        return;
+    if (productosSeleccionados.length === 0 || !nombre.trim() || !valorDescuento) {
+      toast.error('Completá todos los campos y agregá al menos un producto.');
+      return;
     }
     setGuardando(true);
 
     const payload = {
-      nombre,
+      nombre: nombre.trim(),
       tipoDescuento,
       valorDescuento: Number(valorDescuento),
-      fechaInicio: fechaInicio + ':00',
-      fechaFin: fechaFin + ':00',
-      reglas: productosSeleccionados.map(p => ({ productoId: p.id, cantidad: p.cantidad }))
+      fechaInicio: `${fechaInicioDate}T${fechaInicioTime}:00`,
+      fechaFin: `${fechaFinDate}T${fechaFinTime}:00`,
+      reglas: productosSeleccionados.map((p) => ({
+        productoId: p.id,
+        cantidad: p.cantidad,
+      })),
     };
 
     try {
       if (editandoId) {
-        await apiFetch(`/promociones/${editandoId}`, { method: 'PUT', body: JSON.stringify(payload) });
-        toast.success("Promoción actualizada");
+        await apiFetch(`/promociones/${editandoId}`, {
+          method: 'PUT',
+          body: JSON.stringify(payload),
+        });
+        toast.success('Promoción actualizada');
       } else {
-        await apiFetch('/promociones', { method: 'POST', body: JSON.stringify(payload) });
-        toast.success("Promoción creada correctamente");
+        await apiFetch('/promociones', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
+        toast.success('Promoción creada correctamente');
       }
       cancelarEdicion();
-      cargarPromociones();
-    } catch (error: any) { toast.error(error.message); } finally { setGuardando(false); }
+      await cargarPromociones();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Error al guardar la promoción');
+    } finally {
+      setGuardando(false);
+    }
   };
 
   const handleToggle = async (id: number) => {
-    setPromociones(prev => 
-      prev.map(p => p.id === id ? { ...p, activa: !p.activa } : p)
+    setPromociones((prev) =>
+      prev.map((p) => (p.id === id ? { ...p, activa: !p.activa } : p))
     );
 
     try {
       await apiFetch(`/promociones/${id}/toggle`, { method: 'PATCH' });
-    } catch (error) {
-      toast.error("Error al cambiar estado");
-      setPromociones(prev => 
-        prev.map(p => p.id === id ? { ...p, activa: !p.activa } : p)
+    } catch {
+      toast.error('Error al cambiar estado');
+      setPromociones((prev) =>
+        prev.map((p) => (p.id === id ? { ...p, activa: !p.activa } : p))
       );
     }
   };
@@ -159,267 +247,366 @@ export const Promociones = () => {
     if (!idABorrar) return;
     try {
       await apiFetch(`/promociones/${idABorrar}`, { method: 'DELETE' });
-      toast.success("Campaña eliminada definitivamente");
-      cargarPromociones();
-    } catch (error) {
-      toast.error("Error al eliminar la promoción");
+      toast.success('Campaña eliminada definitivamente');
+      await cargarPromociones();
+    } catch {
+      toast.error('Error al eliminar la promoción');
     } finally {
       setIsBorrarModalOpen(false);
+      setIdABorrar(null);
     }
   };
-  const opcionesTipoDescuento = [
-    { value: 'PORCENTAJE', label: 'Porcentaje (%)' },
-    { value: 'MONTO_FIJO', label: 'Descuento x Ítem ($)' },
-    { value: 'PRECIO_FIJO_COMBO', label: 'Precio Fijo Combo ($)' }
-  ];
 
-    const handleCambioFecha = (nuevaFecha: Date, setter: (v: string) => void, valorActual: string) => {
-  const fechaStr = format(nuevaFecha, 'yyyy-MM-dd');
-  // Si ya había una hora, la mantenemos. Si no, ponemos 00:00
-  const horaStr = valorActual.includes('T') ? valorActual.split('T')[1] : '00:00';
-  setter(`${fechaStr}T${horaStr}`);
-};
-
-const handleCambioHora = (nuevaHora: string, setter: (v: string) => void, valorActual: string) => {
-  // Si ya había una fecha, la mantenemos. Si no, usamos hoy
-  const fechaStr = valorActual.includes('T') ? valorActual.split('T')[0] : format(new Date(), 'yyyy-MM-dd');
-  setter(`${fechaStr}T${nuevaHora}`);
-};
+  const formatPromoRule = (promo: PromocionItem): string => {
+    if (promo.tipoDescuento === 'PORCENTAJE') return `${promo.valorDescuento}% OFF`;
+    if (promo.tipoDescuento === 'PRECIO_FIJO_COMBO')
+      return `Combo ${formatPrice(promo.valorDescuento)}`;
+    return `Descuento ${formatPrice(promo.valorDescuento)}`;
+  };
 
   return (
-    <div className="flex flex-col h-full animate-in fade-in duration-300">
-      <div className="mb-6">
-        <h1 className="text-2xl font-black text-slate-900 flex items-center gap-2">
-          <Tag size={28} className="text-orange-600" /> Gestión de Promociones
+    <div className="h-full flex flex-col bg-surface-base text-ink-primary gap-4 overflow-hidden">
+      <header className="border-b border-surface-line pb-4 shrink-0">
+        <h1 className="font-condensed font-bold text-3xl uppercase tracking-wide text-ink-primary">
+          Gestión de Promociones
         </h1>
-      </div>
+        <p className="text-base text-ink-secondary">
+          Campañas promocionales, vigencia y estado activo.
+        </p>
+      </header>
 
-      <div className="flex flex-col lg:flex-row gap-6 flex-1 overflow-hidden">
-        
-        {/* PANEL IZQUIERDO: LISTADO */}
-        <Card className="flex-1 p-0 overflow-hidden flex flex-col border-slate-200">
-          <div className="p-4 border-b bg-slate-50 font-bold text-slate-700 uppercase tracking-widest text-xs">
-            Historial de Campañas
+      <div className="flex flex-col lg:flex-row gap-4 flex-1 min-h-0 overflow-hidden">
+        {/* Panel izquierdo: Listado */}
+        <section className="flex-1 border border-surface-line bg-surface-card flex flex-col overflow-hidden">
+          <div className="px-4 py-3 border-b border-surface-line bg-surface-base text-sm font-bold uppercase tracking-wider text-ink-secondary shrink-0">
+            Historial de campañas ({promociones.length})
           </div>
-          <div className="overflow-y-auto flex-1 p-4 grid grid-cols-1 md:grid-cols-2 gap-4 content-start">
-            <AnimatePresence mode="popLayout">
-              {cargandoLista ? (
-                 <div key="loading" className="col-span-2 text-center text-slate-400 font-bold py-10 animate-pulse">
-                   Cargando promociones...
-                 </div>
-              ) : promociones.map((promo) => (
-                <motion.div 
-                  layout
-                  initial={{ opacity: 0, scale: 0.9 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.9 }}
-                  key={promo.id} 
-                  className={`bg-white border-2 rounded-xl p-4 shadow-sm relative transition-all duration-500 ${
-                    promo.activa ? 'border-green-500' : 'border-orange-300 bg-orange-50/20 opacity-90'
-                  }`}
+
+          <div className="overflow-y-auto flex-1 p-4">
+            {cargandoLista ? (
+              <div className="p-10 text-center text-ink-secondary text-base">
+                Cargando promociones...
+              </div>
+            ) : errorLista ? (
+              <div className="p-10 text-center space-y-3">
+                <p className="text-brand-danger font-bold text-base">{errorLista}</p>
+                <button
+                  type="button"
+                  onClick={() => void cargarPromociones()}
+                  className="px-4 py-2 border border-surface-line bg-surface-base text-ink-primary font-bold text-base"
                 >
-                  <div className="flex justify-between items-start mb-2">
-                    <h4 className={`font-black text-lg transition-colors duration-500 ${promo.activa ? 'text-slate-900' : 'text-slate-500'}`}>
-                      {promo.nombre}
-                    </h4>
-                    <div className="flex items-center gap-1">
-                      <button onClick={() => prepararEdicion(promo)} className="text-slate-400 hover:text-blue-600 p-1">
-                        <Edit2 size={16} />
-                      </button>
-                      <button onClick={() => { setIdABorrar(promo.id); setIsBorrarModalOpen(true); }} className="text-slate-400 hover:text-red-600 p-1">
-                         <Trash2 size={16} />
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="flex gap-2 mb-3">
-                    <span className="text-[10px] font-black px-2 py-0.5 rounded border uppercase bg-white text-slate-600 border-slate-300 shadow-sm">
-                       {promo.tipoDescuento === 'PORCENTAJE' ? `${promo.valorDescuento}% OFF` : promo.tipoDescuento === 'PRECIO_FIJO_COMBO' ? `COMBO x $${promo.valorDescuento}` : `$${promo.valorDescuento} DTO`}
-                    </span>
-                  </div>
-
-                  <div className="flex flex-wrap gap-1 mb-4">
-                    {promo.reglas?.map((r: any) => (
-                      <span key={r.id} className="text-[9px] font-bold bg-white border border-slate-200 px-1.5 py-0.5 rounded text-slate-600">
-                        {r.cantidadNecesaria > 1 ? <span className="text-orange-600">{r.cantidadNecesaria}x</span> : ''} {r.producto?.nombre}
-                      </span>
-                    ))}
-                  </div>
-
-                  <div className="flex items-center justify-between mt-auto pt-3 border-t border-slate-100">
-                    <div className="flex items-center gap-2 text-[10px] font-bold text-slate-400">
-                      <Calendar size={12} /> {new Date(promo.fechaFin).toLocaleDateString()}
-                    </div>
-                    
-                    {/* MEJORA: Switch limpio y texto indicador por fuera */}
-                    <div className="flex items-center gap-2">
-                      <span className={`text-[10px] font-black uppercase tracking-widest transition-colors duration-300 ${promo.activa ? 'text-green-600' : 'text-orange-600'}`}>
-                        {promo.activa ? 'Activa' : 'Inactiva'}
-                      </span>
-                      
-                      <div 
-                        onClick={() => handleToggle(promo.id)}
-                        className={`w-12 h-6 flex items-center px-1 rounded-full cursor-pointer transition-colors duration-300 shadow-inner ${
-                          promo.activa ? 'bg-green-500' : 'bg-orange-500'
-                        }`}
-                      >
-                        <motion.div 
-                          layout
-                          transition={{ type: "spring", stiffness: 500, damping: 30 }}
-                          className="bg-white w-4 h-4 rounded-full shadow-md"
-                          animate={{ x: promo.activa ? 24 : 0 }}
-                        />
+                  Reintentar
+                </button>
+              </div>
+            ) : promociones.length === 0 ? (
+              <div className="p-10 text-center text-ink-secondary text-base">
+                No hay campañas cargadas todavía.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {promociones.map((promo) => (
+                  <div
+                    key={promo.id}
+                    className={`bg-surface-base border p-4 flex flex-col gap-3 ${
+                      promo.activa ? 'border-brand-veggie' : 'border-surface-line'
+                    }`}
+                  >
+                    <div className="flex justify-between items-start gap-2">
+                      <h3 className="font-condensed font-bold text-2xl text-ink-primary leading-tight">
+                        {promo.nombre}
+                      </h3>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => prepararEdicion(promo)}
+                          className="p-1.5 border border-surface-line text-ink-secondary hover:border-brand-cyan hover:text-brand-cyan"
+                          aria-label="Editar promoción"
+                        >
+                          <Edit2 size={15} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIdABorrar(promo.id);
+                            setIsBorrarModalOpen(true);
+                          }}
+                          className="p-1.5 border border-surface-line text-ink-secondary hover:border-brand-danger hover:text-brand-danger"
+                          aria-label="Eliminar promoción"
+                        >
+                          <Trash2 size={15} />
+                        </button>
                       </div>
                     </div>
 
-                  </div>
-                </motion.div>
-              ))}
-            </AnimatePresence>
-          </div>
-        </Card>
+                    <div>
+                      <span className="inline-block text-sm font-bold px-2.5 py-0.5 border border-brand-cyan text-brand-cyan uppercase tabular-nums">
+                        {formatPromoRule(promo)}
+                      </span>
+                    </div>
 
-        {/* PANEL DERECHO: FORMULARIO */}
-        <Card className="w-full lg:w-[400px] bg-white border-slate-200 shadow-xl flex flex-col p-0 overflow-hidden transition-all">
-          <div className={`p-4 text-white transition-colors duration-500 ${editandoId ? 'bg-blue-600' : 'bg-slate-900'}`}>
-            <h3 className="font-black text-lg tracking-tight">
-              {editandoId ? 'Editando Promoción' : 'Nueva Campaña / Combo'}
-            </h3>
+                    {promo.reglas && promo.reglas.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {promo.reglas.map((r) => (
+                          <span
+                            key={r.id}
+                            className="text-xs font-semibold bg-surface-card border border-surface-line px-2 py-0.5 text-ink-primary"
+                          >
+                            {r.cantidadNecesaria > 1 ? `${r.cantidadNecesaria}x ` : ''}
+                            {r.producto?.nombre}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="flex items-center justify-between mt-auto pt-3 border-t border-surface-line">
+                      <div className="flex items-center gap-1.5 text-sm text-ink-secondary tabular-nums">
+                        <Calendar size={14} />
+                        <span>Hasta {new Date(promo.fechaFin).toLocaleDateString('es-AR')}</span>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => void handleToggle(promo.id)}
+                        className={`px-3 py-1 border text-xs font-bold uppercase ${
+                          promo.activa
+                            ? 'border-brand-veggie bg-brand-veggie/15 text-brand-veggie'
+                            : 'border-surface-line bg-surface-card text-ink-secondary hover:border-ink-secondary'
+                        }`}
+                      >
+                        {promo.activa ? 'Activa' : 'Inactiva'}
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
-          <div className="p-6 flex-1 overflow-y-auto bg-slate-50">
-            <form onSubmit={handleRegistrar} className="space-y-5">
-              
-              <div className="space-y-2 relative">
-                <label className="text-xs font-black text-slate-500 uppercase tracking-widest">1. Productos y Cantidad</label>
+        </section>
+
+        {/* Panel derecho: Formulario */}
+        <aside className="w-full lg:w-[400px] border border-surface-line bg-surface-card flex flex-col shrink-0 overflow-hidden">
+          <div
+            className={`p-4 border-b border-surface-line bg-surface-base flex items-center justify-between ${
+              editandoId ? 'border-l-4 border-l-brand-cyan' : ''
+            }`}
+          >
+            <h2 className="font-condensed font-bold text-2xl uppercase text-ink-primary">
+              {editandoId ? 'Editando promoción' : 'Nueva campaña / combo'}
+            </h2>
+            {editandoId && (
+              <span className="text-xs font-bold uppercase text-brand-cyan">Editando</span>
+            )}
+          </div>
+
+          <div className="p-5 flex-1 overflow-y-auto">
+            <form onSubmit={(e) => void handleRegistrar(e)} className="space-y-4">
+              {/* Buscador de productos */}
+              <div className="space-y-1.5 relative">
+                <label
+                  htmlFor="promo-prod-search"
+                  className="block text-sm font-bold uppercase text-ink-secondary"
+                >
+                  1. Productos y cantidad
+                </label>
                 <div className="relative">
-                  <Search size={18} className={`absolute left-3 top-3.5 transition-colors ${buscando ? 'text-orange-500' : 'text-slate-400'}`} />
+                  <Search
+                    size={16}
+                    className={`absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none ${
+                      buscando ? 'text-brand-cyan' : 'text-ink-secondary'
+                    }`}
+                  />
                   <input
-                    type="text" value={busquedaProd} onChange={(e) => setBusquedaProd(e.target.value)}
+                    id="promo-prod-search"
+                    type="text"
+                    value={busquedaProd}
+                    onChange={(e) => setBusquedaProd(e.target.value)}
                     placeholder="Buscar producto..."
-                    className="w-full pl-10 pr-4 py-3 bg-white border border-slate-300 rounded-lg outline-none font-bold text-sm focus:ring-2 focus:ring-orange-500 transition-shadow shadow-sm"
+                    className="w-full pl-9 pr-3 py-2.5 bg-surface-base border border-surface-line text-ink-primary text-base placeholder:text-ink-secondary focus:outline-none focus:border-brand-cyan"
                   />
                 </div>
                 {resultados.length > 0 && (
-                  <div className="absolute top-full left-0 right-0 mt-1 bg-white border rounded-lg shadow-xl max-h-48 overflow-y-auto z-50">
-                    {resultados.map(prod => (
-                      <div key={prod.id} onClick={() => agregarProducto(prod)} className="p-3 border-b hover:bg-orange-50 cursor-pointer font-bold text-sm">
+                  <div className="absolute top-full left-0 right-0 mt-1 bg-surface-base border border-brand-cyan max-h-48 overflow-y-auto z-50 divide-y divide-surface-line">
+                    {resultados.map((prod) => (
+                      <button
+                        key={prod.id}
+                        type="button"
+                        onClick={() => agregarProducto(prod)}
+                        className="w-full text-left p-2.5 text-base font-semibold text-ink-primary hover:bg-surface-card"
+                      >
                         {prod.nombre}
-                      </div>
+                      </button>
                     ))}
                   </div>
                 )}
               </div>
 
               {productosSeleccionados.length > 0 && (
-                <div className="space-y-2">
-                  {productosSeleccionados.map(prod => (
-                    <motion.div 
-                      layout
-                      initial={{ opacity: 0, x: -10 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      key={prod.id} 
-                      className="flex items-center justify-between gap-2 bg-white p-2 rounded-lg border border-slate-200 shadow-sm"
+                <div className="space-y-1.5">
+                  {productosSeleccionados.map((prod) => (
+                    <div
+                      key={prod.id}
+                      className="flex items-center justify-between gap-2 bg-surface-base p-2 border border-surface-line"
                     >
-                      <span className="flex-1 text-xs font-bold text-slate-700 leading-tight pr-2">{prod.nombre}</span>
-                      
-                      <div className="flex items-center gap-1.5 bg-slate-50 p-1 rounded border border-slate-100">
-                        <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Cant</span>
-                        <input 
-                          type="number" 
+                      <span className="flex-1 text-sm font-semibold text-ink-primary truncate">
+                        {prod.nombre}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-xs font-bold text-ink-secondary uppercase">Cant</span>
+                        <input
+                          type="number"
                           min="1"
                           value={prod.cantidad}
                           onChange={(e) => modificarCantidad(prod.id, e.target.value)}
-                          className="w-10 text-center font-black text-sm bg-transparent border-b border-slate-300 outline-none focus:border-orange-500 text-orange-600"
+                          className="w-14 px-2 py-1 bg-surface-card border border-surface-line text-center font-bold text-base text-ink-primary tabular-nums focus:outline-none focus:border-brand-cyan"
                         />
                       </div>
-                      
-                      <button type="button" onClick={() => removerProducto(prod.id)} className="text-slate-300 hover:text-red-500 p-1">
+                      <button
+                        type="button"
+                        onClick={() => removerProducto(prod.id)}
+                        className="p-1 text-ink-secondary hover:text-brand-danger"
+                        aria-label="Quitar producto"
+                      >
                         <X size={16} />
                       </button>
-                    </motion.div>
+                    </div>
                   ))}
                 </div>
               )}
 
-              <Input label="Nombre de la Promo *" value={nombre} onChange={(e) => setNombre(e.target.value)} required />
+              <div className="space-y-1">
+                <label
+                  htmlFor="promo-nombre"
+                  className="block text-sm font-bold uppercase text-ink-secondary"
+                >
+                  Nombre de la promo *
+                </label>
+                <input
+                  id="promo-nombre"
+                  type="text"
+                  value={nombre}
+                  onChange={(e) => setNombre(e.target.value)}
+                  required
+                  placeholder="Ej: Promo 2x Clásica"
+                  className="w-full px-3 py-2.5 bg-surface-base border border-surface-line text-ink-primary text-base focus:outline-none focus:border-brand-cyan"
+                />
+              </div>
 
               <div className="grid grid-cols-2 gap-3">
-                <div className="flex flex-col gap-1">
-                  <label className="text-slate-600 font-bold text-[10px] uppercase">Tipo Regla</label>
-                  <Select 
-                    options={opcionesTipoDescuento}
+                <div className="space-y-1">
+                  <label
+                    htmlFor="promo-tipo"
+                    className="block text-sm font-bold uppercase text-ink-secondary"
+                  >
+                    Tipo regla
+                  </label>
+                  <select
+                    id="promo-tipo"
                     value={tipoDescuento}
-                    onChange={(valor) => setTipoDescuento(valor)}
-                    // Usamos triggerClassName para que se vea igual de alto que el Input de al lado
-                    triggerClassName="flex items-center justify-between w-full px-3 py-2.5 bg-white border border-slate-300 rounded-md font-bold text-[11px] text-slate-700 cursor-pointer hover:bg-orange-50 hover:border-orange-300 focus-within:ring-2 focus-within:ring-orange-500 focus-within:border-orange-500 transition-all"
+                    onChange={(e) => setTipoDescuento(e.target.value)}
+                    className="w-full px-3 py-2.5 bg-surface-base border border-surface-line text-ink-primary text-sm font-semibold focus:outline-none focus:border-brand-cyan"
+                  >
+                    <option value="PORCENTAJE">Porcentaje (%)</option>
+                    <option value="MONTO_FIJO">Descuento x ítem ($)</option>
+                    <option value="PRECIO_FIJO_COMBO">Precio fijo combo ($)</option>
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label
+                    htmlFor="promo-valor"
+                    className="block text-sm font-bold uppercase text-ink-secondary"
+                  >
+                    Valor *
+                  </label>
+                  <input
+                    id="promo-valor"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={valorDescuento}
+                    onChange={(e) => setValorDescuento(e.target.value)}
+                    required
+                    className="w-full px-3 py-2.5 bg-surface-base border border-surface-line text-ink-primary text-base text-right tabular-nums focus:outline-none focus:border-brand-cyan"
                   />
                 </div>
-                <Input label="Valor a descontar *" type="number" step="0.01" value={valorDescuento} onChange={(e) => setValorDescuento(e.target.value)} required />
-              </div>                
+              </div>
 
-              <div className="flex flex-col gap-4 mt-2">
-  
-  {/* FECHA Y HORA DE INICIO */}
-  <div className="flex flex-col gap-1.5">
-    <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Inicio de Campaña</label>
-    <div className="flex gap-2">
-      <DatePicker 
-        value={new Date(fechaInicio)} 
-        onChange={(d) => handleCambioFecha(d, setFechaInicio, fechaInicio)}
-        className="flex-1 h-[40px] border-slate-300 shadow-sm"
-      />
-      {/* Nuestro nuevo componente de hora */}
-      <TimePicker 
-        value={fechaInicio.split('T')[1]?.slice(0, 5) || '00:00'}
-        onChange={(nuevaHora) => handleCambioHora(nuevaHora, setFechaInicio, fechaInicio)}
-      />
-    </div>
-  </div>
+              <div className="space-y-3">
+                <div className="space-y-1">
+                  <span className="block text-sm font-bold uppercase text-ink-secondary">
+                    Inicio de campaña
+                  </span>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="date"
+                      value={fechaInicioDate}
+                      onChange={(e) => setFechaInicioDate(e.target.value)}
+                      className="px-2.5 py-2 bg-surface-base border border-surface-line text-ink-primary text-sm tabular-nums focus:outline-none focus:border-brand-cyan"
+                    />
+                    <input
+                      type="time"
+                      value={fechaInicioTime}
+                      onChange={(e) => setFechaInicioTime(e.target.value)}
+                      className="px-2.5 py-2 bg-surface-base border border-surface-line text-ink-primary text-sm tabular-nums focus:outline-none focus:border-brand-cyan"
+                    />
+                  </div>
+                </div>
 
-  {/* FECHA Y HORA DE FIN */}
-  <div className="flex flex-col gap-1.5">
-    <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Fin de Campaña</label>
-    <div className="flex gap-2">
-      <DatePicker 
-        value={new Date(fechaFin)} 
-        onChange={(d) => handleCambioFecha(d, setFechaFin, fechaFin)}
-        className="flex-1 h-[40px] border-slate-300 shadow-sm"
-      />
-      <TimePicker 
-        value={fechaFin.split('T')[1]?.slice(0, 5) || '00:00'}
-        onChange={(nuevaHora) => handleCambioHora(nuevaHora, setFechaFin, fechaFin)}
-      />
-    </div>
-  </div>
-</div>
+                <div className="space-y-1">
+                  <span className="block text-sm font-bold uppercase text-ink-secondary">
+                    Fin de campaña
+                  </span>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="date"
+                      value={fechaFinDate}
+                      onChange={(e) => setFechaFinDate(e.target.value)}
+                      className="px-2.5 py-2 bg-surface-base border border-surface-line text-ink-primary text-sm tabular-nums focus:outline-none focus:border-brand-cyan"
+                    />
+                    <input
+                      type="time"
+                      value={fechaFinTime}
+                      onChange={(e) => setFechaFinTime(e.target.value)}
+                      className="px-2.5 py-2 bg-surface-base border border-surface-line text-ink-primary text-sm tabular-nums focus:outline-none focus:border-brand-cyan"
+                    />
+                  </div>
+                </div>
+              </div>
 
-              <div className="flex gap-2 pt-2">
-                <Button 
-                  type="submit" 
-                  disabled={guardando || productosSeleccionados.length === 0} 
-                  className={`flex-1 text-white font-black h-12 uppercase transition-all ${editandoId ? 'bg-blue-600 hover:bg-blue-700' : 'bg-orange-600 hover:bg-orange-700'}`}
+              <div className="flex gap-2 pt-3 border-t border-surface-line">
+                <button
+                  type="submit"
+                  disabled={guardando || productosSeleccionados.length === 0}
+                  className="flex-1 py-3 px-4 bg-brand-orange text-surface-base font-condensed font-bold text-xl uppercase tracking-wide hover:opacity-90 disabled:opacity-50"
                 >
-                  {guardando ? 'Guardando...' : (editandoId ? 'Guardar Cambios' : 'Crear Promoción')}
-                </Button>
-                
+                  {guardando
+                    ? 'Guardando...'
+                    : editandoId
+                    ? 'Guardar cambios'
+                    : 'Crear promoción'}
+                </button>
                 {editandoId && (
-                  <Button type="button" onClick={cancelarEdicion} variant="secondary" className="px-4">
+                  <button
+                    type="button"
+                    onClick={cancelarEdicion}
+                    className="px-3 py-3 border border-surface-line bg-surface-base text-ink-primary font-bold text-sm"
+                  >
                     Cancelar
-                  </Button>
+                  </button>
                 )}
               </div>
             </form>
           </div>
-        </Card>
+        </aside>
       </div>
 
       <ConfirmModal
         isOpen={isBorrarModalOpen}
         onClose={() => setIsBorrarModalOpen(false)}
-        onConfirm={confirmarEliminacion}
+        onConfirm={() => void confirmarEliminacion()}
         titulo="¿Eliminar promoción?"
         mensaje="Esta acción borrará la campaña de forma permanente."
-        textoConfirmar="Eliminar ahora"
+        textoConfirmar="Sí, eliminar"
       />
     </div>
   );

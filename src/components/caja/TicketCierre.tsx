@@ -1,76 +1,116 @@
 import { CheckCircle2, ArrowRight } from 'lucide-react';
-import { Card } from '../ui/Card';
-import { Button } from '../ui/Button';
+import { formatPrice } from '../../utils/formatters';
+
+export interface TicketCierreData {
+  sesionId: number;
+  montoInicial: number;
+  totalVentasEfectivo: number;
+  totalIngresosExtras: number;
+  totalEgresos: number;
+  montoEsperado: number;
+  montoFinalInformado: number;
+  diferencia: number;
+}
 
 interface TicketCierreProps {
-  ticket: any;
+  ticket: TicketCierreData;
   onNuevoTurno: () => void;
 }
 
 export const TicketCierre = ({ ticket, onNuevoTurno }: TicketCierreProps) => {
-  const formatDinero = (num: any) => new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS' }).format(Number(num) || 0);
-  const diferencia = ticket.diferencia;
+  const diferencia = Number(ticket.diferencia || 0);
   const esPerfecto = diferencia === 0;
 
   return (
-    <div className="flex flex-col items-center justify-center animate-in zoom-in-95 duration-300 py-6">
-      <Card className="w-full max-w-md p-8 border-slate-200 shadow-2xl flex flex-col items-center text-center">
-        <div className="w-16 h-16 bg-slate-900 text-white rounded-full flex items-center justify-center mb-4 shadow-inner">
-          <CheckCircle2 size={32} strokeWidth={3} />
+    <div className="flex flex-col items-center py-6">
+      <section className="w-full max-w-md bg-surface-card border border-surface-line p-6 space-y-5">
+        <div className="flex flex-col items-center text-center border-b border-surface-line pb-4">
+          <CheckCircle2 size={36} className="text-brand-veggie mb-2" />
+          <h2 className="font-condensed font-bold text-3xl uppercase text-ink-primary">
+            Turno finalizado
+          </h2>
+          <p className="text-sm font-bold text-ink-secondary uppercase tracking-wider mt-1">
+            Sesión #{ticket.sesionId}
+          </p>
         </div>
-        <h2 className="text-2xl font-black text-slate-900 tracking-tight mb-1">Turno Finalizado</h2>
-        <p className="text-sm font-bold text-slate-500 mb-6 uppercase tracking-widest">Sesión #{ticket.sesionId}</p>
 
-        <div className="w-full space-y-2 bg-slate-50 p-5 rounded-lg border border-slate-200 mb-8 text-left shadow-sm">
-          <div className="flex justify-between text-sm">
-            <span className="text-slate-500 font-bold">Fondo Inicial:</span>
-            <span className="font-mono font-bold text-slate-700">{formatDinero(ticket.montoInicial)}</span>
+        <div className="bg-surface-base border border-surface-line p-4 space-y-2.5 text-base">
+          <div className="flex justify-between">
+            <span className="text-ink-secondary font-semibold">Fondo inicial</span>
+            <span className="font-condensed font-bold text-xl text-ink-primary tabular-nums">
+              {formatPrice(ticket.montoInicial)}
+            </span>
           </div>
-          <div className="flex justify-between text-sm">
-            <span className="text-slate-500 font-bold">Cobros Efectivo:</span>
-            <span className="font-mono font-bold text-slate-700">+ {formatDinero(ticket.totalVentasEfectivo)}</span>
+          <div className="flex justify-between">
+            <span className="text-ink-secondary font-semibold">Cobros efectivo</span>
+            <span className="font-condensed font-bold text-xl text-ink-primary tabular-nums">
+              + {formatPrice(ticket.totalVentasEfectivo)}
+            </span>
           </div>
           {ticket.totalIngresosExtras > 0 && (
-            <div className="flex justify-between text-sm text-green-700">
-              <span className="font-bold">Ingresos Manuales:</span>
-              <span className="font-mono font-bold">+ {formatDinero(ticket.totalIngresosExtras)}</span>
+            <div className="flex justify-between text-brand-veggie">
+              <span className="font-semibold">Ingresos manuales</span>
+              <span className="font-condensed font-bold text-xl tabular-nums">
+                + {formatPrice(ticket.totalIngresosExtras)}
+              </span>
             </div>
           )}
           {ticket.totalEgresos > 0 && (
-            <div className="flex justify-between text-sm text-red-600">
-              <span className="font-bold">Retiros (Egresos):</span>
-              <span className="font-mono font-bold">- {formatDinero(ticket.totalEgresos)}</span>
+            <div className="flex justify-between text-brand-danger">
+              <span className="font-semibold">Retiros (egresos)</span>
+              <span className="font-condensed font-bold text-xl tabular-nums">
+                - {formatPrice(ticket.totalEgresos)}
+              </span>
             </div>
           )}
-          <div className="border-t border-slate-300 my-3 pt-3 flex justify-between items-end">
-            <span className="text-xs font-black text-slate-400 uppercase tracking-widest">Sistema Esperaba</span>
-            <span className="font-mono font-black text-lg text-slate-900">{formatDinero(ticket.montoEsperado)}</span>
+
+          <div className="border-t border-surface-line pt-3 flex justify-between items-baseline">
+            <span className="text-sm font-bold uppercase text-ink-secondary">
+              Sistema esperaba
+            </span>
+            <span className="font-condensed font-bold text-2xl text-ink-primary tabular-nums">
+              {formatPrice(ticket.montoEsperado)}
+            </span>
           </div>
-          <div className="flex justify-between items-end bg-white p-2 rounded border border-slate-200 mt-2">
-            <span className="text-xs font-black text-slate-400 uppercase tracking-widest">Usted Declaró</span>
-            <span className="font-mono font-black text-lg text-slate-900">{formatDinero(ticket.montoFinalInformado)}</span>
+
+          <div className="flex justify-between items-baseline bg-surface-card border border-surface-line p-2.5">
+            <span className="text-sm font-bold uppercase text-ink-secondary">
+              Declarado
+            </span>
+            <span className="font-condensed font-bold text-2xl text-ink-primary tabular-nums">
+              {formatPrice(ticket.montoFinalInformado)}
+            </span>
           </div>
-          <div className="mt-4 pt-4 border-t-2 border-dashed border-slate-300 flex justify-between items-center">
-            <span className="text-xs font-black text-slate-500 uppercase tracking-widest">Resultado</span>
-            {esPerfecto && <span className="px-3 py-1 bg-green-100 text-green-700 font-black text-xs rounded uppercase border border-green-200">Caja Cuadrada</span>}
+
+          <div className="pt-3 border-t border-surface-line flex justify-between items-center">
+            <span className="text-sm font-bold uppercase text-ink-secondary">Resultado</span>
+            {esPerfecto && (
+              <span className="px-2.5 py-1 border border-brand-veggie text-brand-veggie font-bold text-sm uppercase">
+                Caja cuadrada
+              </span>
+            )}
             {diferencia < 0 && (
-              <div className="text-right">
-                <span className="px-2 py-1 bg-red-100 text-red-700 font-black text-[10px] rounded uppercase mr-2 border border-red-200">Faltante</span>
-                <span className="text-xl font-black font-mono text-red-600">-{formatDinero(Math.abs(diferencia))}</span>
-              </div>
+              <span className="px-2.5 py-1 border border-brand-danger text-brand-danger font-bold text-sm uppercase tabular-nums">
+                Faltante -{formatPrice(Math.abs(diferencia))}
+              </span>
             )}
             {diferencia > 0 && (
-              <div className="text-right">
-                <span className="px-2 py-1 bg-blue-100 text-blue-700 font-black text-[10px] rounded uppercase mr-2 border border-blue-200">Sobrante</span>
-                <span className="text-xl font-black font-mono text-blue-600">+{formatDinero(Math.abs(diferencia))}</span>
-              </div>
+              <span className="px-2.5 py-1 border border-brand-cyan text-brand-cyan font-bold text-sm uppercase tabular-nums">
+                Sobrante +{formatPrice(diferencia)}
+              </span>
             )}
           </div>
         </div>
-        <Button onClick={onNuevoTurno} className="w-full h-12 bg-slate-900 text-white">
-          Nuevo Turno <ArrowRight size={16} className="ml-2"/>
-        </Button>
-      </Card>
+
+        <button
+          type="button"
+          onClick={onNuevoTurno}
+          className="w-full py-3.5 px-4 bg-brand-orange text-surface-base font-condensed font-bold text-2xl uppercase tracking-wide flex items-center justify-center gap-2 hover:opacity-90"
+        >
+          <span>Abrir nuevo turno</span>
+          <ArrowRight size={20} />
+        </button>
+      </section>
     </div>
   );
 };

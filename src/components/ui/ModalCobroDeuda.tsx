@@ -1,9 +1,8 @@
 import { useState, useEffect } from 'react';
 import { apiFetch } from '../../services/api';
-import { Button } from '../ui/Button';
-import { Input } from '../ui/Input';
-import { Banknote, X } from 'lucide-react';
+import { Banknote, X, DollarSign, ArrowLeftRight } from 'lucide-react';
 import { toast } from 'sonner';
+import { formatPrice } from '../../utils/formatters';
 
 interface Cliente {
   id: number;
@@ -18,81 +17,163 @@ interface ModalCobroDeudaProps {
   onPagoExitoso: () => void;
 }
 
-export default function ModalCobroDeuda({ isOpen, onClose, cliente, onPagoExitoso }: ModalCobroDeudaProps) {
+export default function ModalCobroDeuda({
+  isOpen,
+  onClose,
+  cliente,
+  onPagoExitoso,
+}: ModalCobroDeudaProps) {
   const [montoPago, setMontoPago] = useState('');
-  const [medioPago, setMedioPago] = useState('EFECTIVO');
+  const [medioPago, setMedioPago] = useState<'EFECTIVO' | 'MERCADOPAGO'>('EFECTIVO');
   const [procesandoPago, setProcesandoPago] = useState(false);
 
-  // Reiniciar el formulario cada vez que se abre el modal con un nuevo cliente
   useEffect(() => {
     if (isOpen && cliente) {
-      setMontoPago(cliente.saldoDeuda.toString());
+      setMontoPago(String(cliente.saldoDeuda));
       setMedioPago('EFECTIVO');
     }
   }, [isOpen, cliente]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
 
   if (!isOpen || !cliente) return null;
 
   const handlePagoDeuda = async (e: React.FormEvent) => {
     e.preventDefault();
     setProcesandoPago(true);
-    
+
     try {
       await apiFetch(`/clientes/${cliente.id}/pagar-deuda`, {
         method: 'POST',
         body: JSON.stringify({
           monto: Number(montoPago),
-          medioPago: medioPago
-        })
+          medioPago,
+        }),
       });
-      toast.success("Pago registrado e impactado en caja");
+      toast.success('Pago registrado e impactado en caja');
       onPagoExitoso();
-    } catch (error: any) {
-      toast.error(error.message || "Error al procesar el pago");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Error al procesar el pago');
     } finally {
       setProcesandoPago(false);
     }
   };
 
-  const formatDinero = (num: any) => new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS' }).format(Number(num) || 0);
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-      <div className="bg-white rounded-xl shadow-2xl w-full max-w-md overflow-hidden flex flex-col animate-in zoom-in-95 duration-200">
-        <div className="bg-green-600 p-4 flex justify-between items-center text-white">
-          <h3 className="font-black text-lg flex items-center gap-2"><Banknote size={20} /> Cobrar Deuda</h3>
-          <button onClick={onClose} className="text-white/70 hover:text-white transition-colors"><X size={20} /></button>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-surface-base/80 p-4">
+      <div
+        role="dialog"
+        aria-modal="true"
+        className="bg-surface-card border border-surface-line w-full max-w-md flex flex-col"
+      >
+        <div className="p-4 border-b border-surface-line bg-surface-base flex justify-between items-center">
+          <h3 className="font-condensed font-bold text-2xl uppercase text-ink-primary flex items-center gap-2">
+            <Banknote size={20} className="text-brand-veggie" />
+            <span>Cobrar deuda</span>
+          </h3>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 border border-surface-line text-ink-secondary hover:text-ink-primary"
+            aria-label="Cerrar"
+          >
+            <X size={18} />
+          </button>
         </div>
-        
-        <form onSubmit={handlePagoDeuda} className="p-6 space-y-5">
-          <div className="bg-slate-50 p-4 rounded-lg border border-slate-200 text-center">
-            <p className="text-sm font-bold text-slate-500 uppercase">Cliente</p>
-            <p className="text-xl font-black text-slate-900">{cliente.nombre}</p>
-            <div className="mt-2 text-sm text-slate-500">Deuda actual: <span className="font-bold text-red-600">{formatDinero(cliente.saldoDeuda)}</span></div>
-          </div>
 
-          <Input 
-            label="Monto a cobrar ($)" 
-            type="number" 
-            step="0.01" 
-            max={cliente.saldoDeuda} 
-            value={montoPago} 
-            onChange={(e) => setMontoPago(e.target.value)} 
-            required 
-          />
-          
-          <div>
-            <label className="block text-[11px] font-black text-slate-500 uppercase tracking-wider mb-2">Medio de Pago</label>
-            <div className="flex gap-2">
-              <button type="button" onClick={() => setMedioPago('EFECTIVO')} className={`flex-1 py-3 px-4 rounded-lg font-black text-sm transition-all border-2 ${medioPago === 'EFECTIVO' ? 'border-green-600 bg-green-50 text-green-700' : 'border-slate-200 text-slate-500 hover:border-slate-300'}`}>Efectivo</button>
-              <button type="button" onClick={() => setMedioPago('MERCADOPAGO')} className={`flex-1 py-3 px-4 rounded-lg font-black text-sm transition-all border-2 ${medioPago === 'MERCADOPAGO' ? 'border-blue-600 bg-blue-50 text-blue-700' : 'border-slate-200 text-slate-500 hover:border-slate-300'}`}>Mercado Pago</button>
+        <form onSubmit={(e) => void handlePagoDeuda(e)} className="p-5 space-y-4">
+          <div className="bg-surface-base p-4 border border-surface-line text-center">
+            <p className="text-xs font-bold text-ink-secondary uppercase">Cliente</p>
+            <p className="font-condensed font-bold text-2xl text-ink-primary uppercase mt-0.5">
+              {cliente.nombre}
+            </p>
+            <div className="mt-2 text-sm text-ink-secondary">
+              Deuda actual:{' '}
+              <span className="font-condensed font-bold text-xl text-brand-danger tabular-nums">
+                {formatPrice(cliente.saldoDeuda)}
+              </span>
             </div>
           </div>
 
-          <div className="pt-2">
-            <Button type="submit" disabled={procesandoPago || Number(montoPago) <= 0 || Number(montoPago) > cliente.saldoDeuda} className="w-full bg-green-600 hover:bg-green-700 text-white font-black h-12">
-              {procesandoPago ? 'Procesando...' : 'Confirmar Cobro'}
-            </Button>
+          <div className="space-y-1">
+            <label
+              htmlFor="pago-deuda-monto"
+              className="block text-sm font-bold uppercase text-ink-secondary"
+            >
+              Monto a cobrar ($)
+            </label>
+            <input
+              id="pago-deuda-monto"
+              type="number"
+              step="1"
+              min="1"
+              max={cliente.saldoDeuda}
+              value={montoPago}
+              onChange={(e) => setMontoPago(e.target.value)}
+              required
+              className="w-full px-3 py-3 bg-surface-base border border-surface-line text-ink-primary font-condensed font-bold text-3xl text-right tabular-nums focus:outline-none focus:border-brand-cyan"
+            />
+          </div>
+
+          <div>
+            <span className="block text-sm font-bold text-ink-secondary uppercase mb-2">
+              Medio de pago
+            </span>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setMedioPago('EFECTIVO')}
+                className={`py-2.5 px-3 border-2 font-bold text-base flex items-center justify-center gap-2 ${
+                  medioPago === 'EFECTIVO'
+                    ? 'border-payment-cash bg-payment-cash text-surface-base'
+                    : 'border-payment-cash/60 bg-surface-base text-payment-cash hover:bg-payment-cash/15'
+                }`}
+              >
+                <DollarSign size={18} />
+                <span>Efectivo</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setMedioPago('MERCADOPAGO')}
+                className={`py-2.5 px-3 border-2 font-bold text-base flex items-center justify-center gap-2 ${
+                  medioPago === 'MERCADOPAGO'
+                    ? 'border-payment-transfer bg-payment-transfer text-surface-base'
+                    : 'border-payment-transfer/60 bg-surface-base text-payment-transfer hover:bg-payment-transfer/15'
+                }`}
+              >
+                <ArrowLeftRight size={18} />
+                <span>Transferencia</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="pt-2 border-t border-surface-line flex gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-3 border border-surface-line bg-surface-base text-ink-primary font-bold text-base"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={
+                procesandoPago || Number(montoPago) <= 0 || Number(montoPago) > cliente.saldoDeuda
+              }
+              className="flex-1 py-3 px-4 bg-brand-orange text-surface-base font-condensed font-bold text-xl uppercase hover:opacity-90 disabled:opacity-50"
+            >
+              {procesandoPago ? 'Procesando...' : 'Confirmar cobro'}
+            </button>
           </div>
         </form>
       </div>
