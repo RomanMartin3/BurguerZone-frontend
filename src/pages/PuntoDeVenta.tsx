@@ -1,503 +1,1350 @@
-import { useState, useRef, useMemo, useEffect } from 'react';
-import { apiFetch } from '../services/api';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Search,
+  SlidersHorizontal,
+  Plus,
+  Minus,
+  X,
+  RotateCcw,
+  AlertCircle,
+  Printer,
+  ClipboardList,
+  ShoppingBag,
+} from 'lucide-react';
 import { useCaja } from '../context/CajaContext';
-import { Card } from '../components/ui/Card';
-import { Button } from '../components/ui/Button';
-import { ShoppingCart, Search, Trash2, Plus, Minus, CreditCard, PackageOpen, Tag, X } from 'lucide-react';
-import { CobroModal } from '../components/pos/CobroModal';
-import { toast } from 'sonner';
+import {
+  fetchMenuCatalog,
+  fetchOrders,
+  fetchPrintPayload,
+  submitOrder,
+  updateOrderStatusRemote,
+} from '../services/posService';
+import type {
+  CartLineItem,
+  KitchenPrintPayload,
+  MenuCategory,
+  MenuProduct,
+  MenuVariant,
+  ModifierOption,
+  OrderPaymentMethod,
+  OrderStatus,
+  SentOrder,
+  TicketBannerType,
+} from '../types/pos';
+import {
+  formatDisplayProductName,
+  formatModifierKitchenLabel,
+  formatPrice,
+  getLineSubtotal,
+  PAYMENT_METHOD_LABELS,
+} from '../utils/formatters';
+import { printKitchenTicket80mm } from '../utils/thermalPrinter';
+import { ModifierPanel } from '../components/pos/ModifierPanel';
+import { KitchenTicketModal } from '../components/pos/KitchenTicketModal';
+import { SentOrdersPanel } from '../components/pos/SentOrdersPanel';
 import { ConfirmModal } from '../components/ui/ConfirmModal';
-import { PesoModal } from '../components/pos/PesoModal';
 
-interface Producto {
-  id: number;
-  nombre: string;
-  sku: string;
-  precioVentaActual: number;
-  stockActual: number;
-  unidadMedida?: string;
+const CART_STORAGE_KEY = 'burguerzone_pos_cart_v1';
+const SENT_ORDERS_STORAGE_KEY = 'burguerzone_pos_sent_orders_v1';
+
+const PAYMENT_METHODS: OrderPaymentMethod[] = [
+  'EFECTIVO',
+  'MERCADO_PAGO',
+  'DEBITO',
+  'CREDITO',
+  'TRANSFERENCIA',
+];
+
+interface UndoEntry {
+  item: CartLineItem;
+  index: number;
 }
 
-interface ItemCarrito {
-  producto: Producto;
-  cantidad: number;
-  subtotal: number;
-  precioOriginal: number; 
-  precioCobrado: number;  
-  promoNombre?: string;
+interface ModifierDialogState {
+  mode: 'ADD' | 'EDIT';
+  product: MenuProduct;
+  variant: MenuVariant;
+  lineId?: string;
+  initialModifierIds: number[];
 }
+
+const buildModifierKey = (modifiers: ModifierOption[]): string =>
+  modifiers
+    .map((m) => m.id)
+    .sort((a, b) => a - b)
+    .join(',');
 
 const PuntoDeVenta = () => {
   const { cajaActual } = useCaja();
-  const [busqueda, setBusqueda] = useState('');
-  
-  const [carrito, setCarrito] = useState<ItemCarrito[]>(() => {
-    const saved = localStorage.getItem('carrito_pos');
-    return saved ? JSON.parse(saved) : [];
+
+  const [categories, setCategories] = useState<MenuCategory[]>([]);
+  const [allModifiers, setAllModifiers] = useState<ModifierOption[]>([]);
+  const [catalogSource, setCatalogSource] = useState<'api' | 'local'>('local');
+  const [loadingMenu, setLoadingMenu] = useState<boolean>(true);
+  const [menuError, setMenuError] = useState<string | null>(null);
+
+  const [activeCategoryId, setActiveCategoryId] = useState<number>(1);
+  const [filterText, setFilterText] = useState<string>('');
+
+  const [cart, setCart] = useState<CartLineItem[]>(() => {
+    try {
+      const saved = localStorage.getItem(CART_STORAGE_KEY);
+      return saved ? (JSON.parse(saved) as CartLineItem[]) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [selectedLineId, setSelectedLineId] = useState<string | null>(null);
+  const [undoEntry, setUndoEntry] = useState<UndoEntry | null>(null);
+
+  const [customerName, setCustomerName] = useState<string>('');
+  const [kitchenNotes, setKitchenNotes] = useState<string>('');
+  const [paymentMethod, setPaymentMethod] = useState<OrderPaymentMethod>('EFECTIVO');
+  const [submittingOrder, setSubmittingOrder] = useState<boolean>(false);
+  const [orderError, setOrderError] = useState<string | null>(null);
+  const [orderNotice, setOrderNotice] = useState<string | null>(null);
+
+  const [rightTab, setRightTab] = useState<'CURRENT' | 'SENT'>('CURRENT');
+  const [loadingOrders, setLoadingOrders] = useState<boolean>(false);
+  const [sentOrders, setSentOrders] = useState<SentOrder[]>(() => {
+    try {
+      const saved = localStorage.getItem(SENT_ORDERS_STORAGE_KEY);
+      return saved ? (JSON.parse(saved) as SentOrder[]) : [];
+    } catch {
+      return [];
+    }
   });
 
-  const [resultadosMultiples, setResultadosMultiples] = useState<Producto[]>([]);
-  const [indiceSeleccionado, setIndiceSeleccionado] = useState<number>(-1);
-  const [cargandoBusqueda, setCargandoBusqueda] = useState(false);
-  const [cargandoCobro, setCargandoCobro] = useState(false);
-  const [promocionesActivas, setPromocionesActivas] = useState<any[]>([]);
-  const [ultimoItemAgregadoId, setUltimoItemAgregadoId] = useState<number | null>(null);
-  
-  const [isCobroModalOpen, setIsCobroModalOpen] = useState(false);
-  const [isVaciarModalOpen, setIsVaciarModalOpen] = useState(false);
-  const [isPesoModalOpen, setIsPesoModalOpen] = useState(false);
-  const [productoParaPeso, setProductoParaPeso] = useState<Producto | null>(null);
- 
-  const searchInputRef = useRef<HTMLInputElement>(null);
-  const procesandoEscaneoRef = useRef(false);
+  const [modifierDialog, setModifierDialog] = useState<ModifierDialogState | null>(null);
+  const [orderToCancel, setOrderToCancel] = useState<SentOrder | null>(null);
+  const [ticketState, setTicketState] = useState<{
+    payload: KitchenPrintPayload;
+    banner: TicketBannerType;
+  } | null>(null);
 
-  // --- ESCUDO ANTI-DESCARGAS (NIVEL GLOBAL) ---
-  useEffect(() => {
-    const preventDownloads = (e: KeyboardEvent) => {
-      if (e.ctrlKey && e.key.toLowerCase() === 'j') {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-      }
-    };
-    window.addEventListener('keydown', preventDownloads, true);
-    return () => window.removeEventListener('keydown', preventDownloads, true);
-  }, []);
+  const filterInputRef = useRef<HTMLInputElement>(null);
+  const notesInputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    localStorage.setItem('carrito_pos', JSON.stringify(carrito));
-  }, [carrito]);
-
-  useEffect(() => {
-    apiFetch<any[]>(`/promociones`).then(setPromocionesActivas).catch(console.error);
-  }, []);
-
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (!isCobroModalOpen && !isPesoModalOpen && !isVaciarModalOpen && e.target instanceof Element && e.target.nodeName !== 'BUTTON' && e.target.nodeName !== 'INPUT') {
-         searchInputRef.current?.focus();
-      }
-    };
-    document.addEventListener('click', handleClickOutside);
-    return () => document.removeEventListener('click', handleClickOutside);
-  }, [isCobroModalOpen, isPesoModalOpen, isVaciarModalOpen]);
-
-  // MOTOR DE PROMOCIONES
-  const carritoCalculado = useMemo(() => {
-    let items = carrito.map(item => ({
-        ...item, precioOriginal: item.producto.precioVentaActual, cantidadDisponibleParaPromos: item.cantidad,
-        descuentoAcumulado: 0, promoNombre: undefined as string | undefined,
-        precioCobrado: item.producto.precioVentaActual, subtotal: item.producto.precioVentaActual * item.cantidad
-    }));
-
-    const activas = promocionesActivas.filter(p => p.activa && p.reglas && p.reglas.length > 0);
-
-    const simularAhorro = (promo: any, currentItems: typeof items) => {
-        let multiplicador = Infinity;
-        for (const regla of promo.reglas) {
-            const match = currentItems.find(i => i.producto.id === regla.producto?.id);
-            const cantReq = regla.cantidadNecesaria || 1;
-            if (!match || match.cantidadDisponibleParaPromos < cantReq) return 0;
-            multiplicador = Math.min(multiplicador, Math.floor(match.cantidadDisponibleParaPromos / cantReq));
-        }
-        if (multiplicador === 0 || multiplicador === Infinity) return 0;
-        const esFijoCombo = promo.tipoDescuento === 'PRECIO_FIJO_COMBO' || promo.reglas[0].tipoDescuento === 'PRECIO_FIJO_COMBO';
-        let ahorroPromo = 0;
-        if (esFijoCombo) {
-            let sumaOriginal = 0;
-            promo.reglas.forEach((r: any) => { sumaOriginal += (r.producto?.precioVentaActual || 0) * (r.cantidadNecesaria || 1); });
-            ahorroPromo = Math.max(0, sumaOriginal - (promo.reglas[0].valorDescuento || promo.valorDescuento));
-        } else {
-            promo.reglas.forEach((r: any) => {
-                let desc = r.tipoDescuento === 'PORCENTAJE' ? (r.producto?.precioVentaActual || 0) * (r.valorDescuento / 100) : r.valorDescuento;
-                ahorroPromo += desc * (r.cantidadNecesaria || 1);
-            });
-        }
-        return ahorroPromo * multiplicador;
-    };
-
-    activas.sort((a, b) => simularAhorro(b, items) - simularAhorro(a, items));
-
-    activas.forEach(promo => {
-        let multiplicador = Infinity;
-        for (const regla of promo.reglas) {
-            const match = items.find(i => i.producto.id === regla.producto?.id);
-            if (!match || match.cantidadDisponibleParaPromos < (regla.cantidadNecesaria || 1)) { multiplicador = 0; break; }
-            multiplicador = Math.min(multiplicador, Math.floor(match.cantidadDisponibleParaPromos / (regla.cantidadNecesaria || 1)));
-        }
-
-        if (multiplicador > 0 && multiplicador !== Infinity) {
-            const esFijoCombo = promo.tipoDescuento === 'PRECIO_FIJO_COMBO' || promo.reglas[0].tipoDescuento === 'PRECIO_FIJO_COMBO';
-            let sumaOriginal = 0;
-            if (esFijoCombo) promo.reglas.forEach((r: any) => { sumaOriginal += (r.producto?.precioVentaActual || 0) * (r.cantidadNecesaria || 1); });
-
-            promo.reglas.forEach((regla: any) => {
-                const match = items.find(i => i.producto.id === regla.producto?.id)!;
-                const cantAConsumir = (regla.cantidadNecesaria || 1) * multiplicador;
-                match.cantidadDisponibleParaPromos -= cantAConsumir;
-                match.promoNombre = promo.nombre;
-
-                let descRegla = 0;
-                if (esFijoCombo) {
-                    const precioFijoCombo = regla.valorDescuento || promo.valorDescuento;
-                    const descUnitario = match.precioOriginal - (precioFijoCombo * (match.precioOriginal / sumaOriginal));
-                    descRegla = descUnitario * cantAConsumir;
-                } else {
-                    descRegla = (regla.tipoDescuento === 'PORCENTAJE' ? match.precioOriginal * (regla.valorDescuento / 100) : regla.valorDescuento) * cantAConsumir;
-                }
-                match.descuentoAcumulado += descRegla;
-            });
-        }
-    });
-
-    return items.map(item => {
-        const subtotalCalc = Math.max(0, (item.precioOriginal * item.cantidad) - item.descuentoAcumulado);
-        return { ...item, subtotal: subtotalCalc, precioCobrado: item.cantidad > 0 ? subtotalCalc / item.cantidad : item.precioOriginal };
-    });
-  }, [carrito, promocionesActivas]);
-
-  const totalVenta = useMemo(() => carritoCalculado.reduce((acc, item) => acc + item.subtotal, 0), [carritoCalculado]);
-  const subtotalBruto = useMemo(() => carritoCalculado.reduce((sum, item) => sum + (item.precioOriginal * item.cantidad), 0), [carritoCalculado]);
-  const totalAhorrado = subtotalBruto - totalVenta;
-
-  useEffect(() => {
-    const handleGlobalKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'F12' && carrito.length > 0 && !isCobroModalOpen) {
-        e.preventDefault(); setIsCobroModalOpen(true);
-      }
-      if (e.key === 'Escape') {
-        if (isCobroModalOpen) setIsCobroModalOpen(false);
-        if (isPesoModalOpen) setIsPesoModalOpen(false);
-        if (isVaciarModalOpen) setIsVaciarModalOpen(false);
-        setTimeout(() => searchInputRef.current?.focus(), 50);
-      }
-      if (e.key === 'Delete' && !busqueda && carrito.length > 0 && !isCobroModalOpen) {
-          eliminarDelCarrito(carrito[carrito.length - 1].producto.id);
-      }
-    };
-    window.addEventListener('keydown', handleGlobalKeyDown);
-    return () => window.removeEventListener('keydown', handleGlobalKeyDown);
-  }, [busqueda, carrito, isCobroModalOpen, isPesoModalOpen, isVaciarModalOpen]);
-
-  useEffect(() => {
-    const queryParaBuscar = busqueda.trim();
-    if (queryParaBuscar.length < 3) { setResultadosMultiples([]); setIndiceSeleccionado(-1); return; }
-    
-    const timeoutId = setTimeout(async () => {
-      if (procesandoEscaneoRef.current) return;
-      setCargandoBusqueda(true);
-      try {
-        const data = await apiFetch<Producto[]>(`/productos/search?query=${queryParaBuscar}`);
-        setResultadosMultiples(data);
-        setIndiceSeleccionado(-1);
-      } catch (error) { console.error(error); } finally { setCargandoBusqueda(false); }
-    }, 300);
-    return () => clearTimeout(timeoutId);
-  }, [busqueda]);
-
-  const handleKeyDownBuscador = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.ctrlKey && e.key.toLowerCase() === 'j') {
-        e.preventDefault(); // Bloqueo extra local
-    }
-    if (resultadosMultiples.length > 0) {
-      if (e.key === 'ArrowDown') { e.preventDefault(); setIndiceSeleccionado(p => (p < resultadosMultiples.length - 1 ? p + 1 : p)); } 
-      else if (e.key === 'ArrowUp') { e.preventDefault(); setIndiceSeleccionado(p => (p > 0 ? p - 1 : 0)); } 
-      else if (e.key === 'Enter' && indiceSeleccionado >= 0) { 
-        e.preventDefault(); 
-        agregarAlCarrito(resultadosMultiples[indiceSeleccionado]); 
-      }
-    }
-  };
-
-  const handleEnter = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (procesandoEscaneoRef.current) return;
-    
-    // LIMPIEZA CRÍTICA: Aquí quitamos la basura del escáner antes de ir al servidor
-    const queryFinal = busqueda.replace(/[\n\r\t]+/g, '').trim();
-    if (!queryFinal) return;
-
-    procesandoEscaneoRef.current = true;
-    setCargandoBusqueda(true);
+  const loadCatalog = useCallback(async () => {
+    setLoadingMenu(true);
+    setMenuError(null);
     try {
-      const productos = await apiFetch<Producto[]>(`/productos/search?query=${queryFinal}`);
-      if (productos.length === 1) {
-        agregarAlCarrito(productos[0]);
-      } else if (productos.length > 1) {
-        setResultadosMultiples(productos);
-        setIndiceSeleccionado(0);
-      } else {
-        toast.error("Producto no encontrado");
-        setBusqueda('');
+      const data = await fetchMenuCatalog();
+      setCategories(data.categories);
+      setAllModifiers(data.modifiers);
+      setCatalogSource(data.source);
+      if (data.categories.length > 0) {
+        setActiveCategoryId((prev) =>
+          data.categories.some((c) => c.id === prev) ? prev : data.categories[0].id
+        );
       }
-    } catch (error) { 
-      console.error(error); 
+
+      // Si la carta vino del backend, reconciliamos cualquier ítem viejo guardado en localStorage
+      if (data.source === 'api') {
+        const validVariantIds = new Set<number>();
+        const variantByKey = new Map<string, { product: MenuProduct; variant: MenuVariant }>();
+        const modifierByName = new Map<string, ModifierOption>();
+
+        data.modifiers.forEach((m) => {
+          modifierByName.set(m.name.trim().toUpperCase(), m);
+        });
+
+        data.categories.forEach((cat) => {
+          cat.items.forEach((product) => {
+            product.variants.forEach((variant) => {
+              validVariantIds.add(variant.id);
+              const key = `${product.name.trim().toLowerCase()}|${product.isVeggie}|${variant.label.trim().toUpperCase()}`;
+              variantByKey.set(key, { product, variant });
+            });
+          });
+        });
+
+        setCart((prev) => {
+          if (prev.length === 0) return prev;
+          let changed = false;
+          const reconciled: CartLineItem[] = [];
+
+          for (const line of prev) {
+            if (validVariantIds.has(line.variantId)) {
+              reconciled.push(line);
+              continue;
+            }
+            changed = true;
+            const key = `${line.productName.trim().toLowerCase()}|${line.isVeggie}|${line.variantLabel.trim().toUpperCase()}`;
+            const match = variantByKey.get(key);
+            if (!match) {
+              continue;
+            }
+            const remappedModifiers = line.modifiers
+              .map((m) => modifierByName.get(m.name.trim().toUpperCase()))
+              .filter((m): m is ModifierOption => Boolean(m));
+
+            reconciled.push({
+              ...line,
+              productId: match.product.id,
+              variantId: match.variant.id,
+              unitPrice: match.variant.price,
+              modifiers: remappedModifiers,
+            });
+          }
+
+          return changed ? reconciled : prev;
+        });
+      }
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : 'No se pudo cargar la carta. Reintentá.';
+      setMenuError(message);
     } finally {
-      procesandoEscaneoRef.current = false; 
-      setCargandoBusqueda(false);
+      setLoadingMenu(false);
     }
-  };
+  }, []);
 
-  const agregarAlCarrito = (producto: Producto, cantidadExplicita?: number) => {
-    if (!cantidadExplicita && (producto.unidadMedida === 'KG' || producto.unidadMedida === 'LITRO')) {
-      setProductoParaPeso(producto);
-      setIsPesoModalOpen(true);
-      setBusqueda(''); // Limpiamos para que no estorbe
-      return;
-    }
-
-    const cantidadFinal = cantidadExplicita || 1;
-
-    setCarrito(prev => {
-      const existe = prev.find(item => item.producto.id === producto.id);
-      if (existe) {
-        return prev.map(item => item.producto.id === producto.id 
-            ? { ...item, cantidad: item.cantidad + cantidadFinal } 
-            : item);
+  const loadSentOrders = useCallback(async () => {
+    if (!localStorage.getItem('token')) return;
+    setLoadingOrders(true);
+    try {
+      const remoteOrders = await fetchOrders(cajaActual?.id ?? null);
+      if (remoteOrders) {
+        setSentOrders(remoteOrders);
       }
-      return [...prev, { 
-        producto, 
-        cantidad: cantidadFinal, 
-        subtotal: producto.precioVentaActual * cantidadFinal, 
-        precioOriginal: producto.precioVentaActual, 
-        precioCobrado: producto.precioVentaActual 
-      }];
+    } catch {
+      // Mantiene los pedidos visibles en pantalla si el servidor no responde temporalmente
+    } finally {
+      setLoadingOrders(false);
+    }
+  }, [cajaActual]);
+
+  useEffect(() => {
+    void loadCatalog();
+  }, [loadCatalog]);
+
+  useEffect(() => {
+    void loadSentOrders();
+  }, [loadSentOrders]);
+
+  useEffect(() => {
+    localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
+  }, [cart]);
+
+  useEffect(() => {
+    localStorage.setItem(SENT_ORDERS_STORAGE_KEY, JSON.stringify(sentOrders));
+  }, [sentOrders]);
+
+  const productById = useMemo(() => {
+    const map = new Map<number, MenuProduct>();
+    categories.forEach((cat) => {
+      cat.items.forEach((item) => map.set(item.id, item));
     });
+    return map;
+  }, [categories]);
 
-    setUltimoItemAgregadoId(producto.id); 
-    setTimeout(() => setUltimoItemAgregadoId(null), 800);
-    
-    // RESET TOTAL DEL BUSCADOR
-    setBusqueda(''); 
-    setResultadosMultiples([]); 
-    setIndiceSeleccionado(-1); 
-    setTimeout(() => searchInputRef.current?.focus(), 50);
-  };
+  const activeCategory = useMemo(
+    () => categories.find((c) => c.id === activeCategoryId) ?? categories[0] ?? null,
+    [categories, activeCategoryId]
+  );
 
-  const modificarCantidad = (productoId: number, delta: number) => {
-    setCarrito(prev => prev.map(item => {
-      if (item.producto.id === productoId) {
-        if (item.cantidad + delta < 1) {
-          toast.warning("La cantidad mínima es 1");
-          return item;
+  const visibleProducts = useMemo(() => {
+    const query = filterText.trim().toLowerCase();
+    if (!query) {
+      return activeCategory
+        ? [...activeCategory.items].sort((a, b) => a.displayOrder - b.displayOrder)
+        : [];
+    }
+
+    const matches: MenuProduct[] = [];
+    categories
+      .slice()
+      .sort((a, b) => a.displayOrder - b.displayOrder)
+      .forEach((cat) => {
+        cat.items
+          .slice()
+          .sort((a, b) => a.displayOrder - b.displayOrder)
+          .forEach((item) => {
+            const haystack = `${item.name} ${item.description ?? ''} ${cat.name} ${
+              item.isVeggie ? 'veggie lenteja' : ''
+            }`.toLowerCase();
+            if (haystack.includes(query)) {
+              matches.push(item);
+            }
+          });
+      });
+    return matches;
+  }, [activeCategory, categories, filterText]);
+
+  const tableLayoutMode = useMemo<'SIMPLE_DOBLE' | 'CHICAS_GRANDES' | 'SINGLE'>(() => {
+    if (filterText.trim().length > 0) return 'SIMPLE_DOBLE';
+    if (!activeCategory) return 'SIMPLE_DOBLE';
+
+    const hasSimpleOrDoble = activeCategory.items.some((i) =>
+      i.variants.some((v) => v.label === 'SIMPLE' || v.label === 'DOBLE')
+    );
+    if (hasSimpleOrDoble) return 'SIMPLE_DOBLE';
+
+    const hasChicasOrGrandes = activeCategory.items.some((i) =>
+      i.variants.some((v) => v.label === 'CHICAS' || v.label === 'GRANDES')
+    );
+    if (hasChicasOrGrandes) return 'CHICAS_GRANDES';
+
+    return 'SINGLE';
+  }, [activeCategory, filterText]);
+
+  const totalAmount = useMemo(
+    () => cart.reduce((sum, item) => sum + getLineSubtotal(item), 0),
+    [cart]
+  );
+
+  const totalUnits = useMemo(
+    () => cart.reduce((sum, item) => sum + item.quantity, 0),
+    [cart]
+  );
+
+  const nextOrderNumber = useMemo(() => {
+    const maxNumber = sentOrders.reduce((max, o) => Math.max(max, o.orderNumber), 0);
+    return maxNumber + 1;
+  }, [sentOrders]);
+
+  const failedPrintOrders = useMemo(
+    () => sentOrders.filter((o) => o.printStatus === 'FAILED' && o.status !== 'ANULADO'),
+    [sentOrders]
+  );
+
+  const inPrepCount = useMemo(
+    () => sentOrders.filter((o) => o.status === 'EN_PREPARACION').length,
+    [sentOrders]
+  );
+
+  const addLineToCart = useCallback(
+    (product: MenuProduct, variant: MenuVariant, modifiers: ModifierOption[]) => {
+      const modKey = buildModifierKey(modifiers);
+      setOrderError(null);
+      setOrderNotice(null);
+      setUndoEntry(null);
+
+      setCart((prev) => {
+        const existingIndex = prev.findIndex(
+          (line) =>
+            line.variantId === variant.id && buildModifierKey(line.modifiers) === modKey
+        );
+
+        if (existingIndex >= 0) {
+          const updated = [...prev];
+          const target = updated[existingIndex];
+          updated[existingIndex] = { ...target, quantity: target.quantity + 1 };
+          setSelectedLineId(target.lineId);
+          return updated;
         }
-        return { ...item, cantidad: item.cantidad + delta };
+
+        const newLine: CartLineItem = {
+          lineId: `${variant.id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          productId: product.id,
+          variantId: variant.id,
+          productName: product.name,
+          variantLabel: variant.label,
+          isVeggie: product.isVeggie,
+          isCombo: product.isCombo,
+          unitPrice: variant.price,
+          quantity: 1,
+          modifiers,
+        };
+        setSelectedLineId(newLine.lineId);
+        return [...prev, newLine];
+      });
+      setRightTab('CURRENT');
+    },
+    []
+  );
+
+  const handleVariantClick = useCallback(
+    (product: MenuProduct, variant: MenuVariant, forceModifiers = false) => {
+      if (forceModifiers || product.requiredChoice) {
+        setModifierDialog({
+          mode: 'ADD',
+          product,
+          variant,
+          initialModifierIds: [],
+        });
+        return;
       }
-      return item;
-    }));
-  };
+      addLineToCart(product, variant, []);
+    },
+    [addLineToCart]
+  );
 
-  const eliminarDelCarrito = (id: number) => {
-    setCarrito(prev => prev.filter(item => item.producto.id !== id));
-    toast.info("Producto eliminado");
-  };
+  const handleEditCartLineModifiers = useCallback(
+    (line: CartLineItem) => {
+      const product = productById.get(line.productId);
+      if (!product) return;
+      const variant = product.variants.find((v) => v.id === line.variantId);
+      if (!variant) return;
 
-  const vaciarCarrito = () => {
-    setCarrito([]); 
-    setIsVaciarModalOpen(false);
-    toast.info("Venta cancelada");
-    setTimeout(() => searchInputRef.current?.focus(), 50);
-  };
+      setModifierDialog({
+        mode: 'EDIT',
+        product,
+        variant,
+        lineId: line.lineId,
+        initialModifierIds: line.modifiers.map((m) => m.id),
+      });
+    },
+    [productById]
+  );
 
-  const confirmarVenta = async (pagos: any[], clienteId: number | null) => {
-    if (carrito.length === 0 || !cajaActual) return;
-    setCargandoCobro(true);
-    
+  const handleConfirmModifiers = useCallback(
+    (selectedModifiers: ModifierOption[]) => {
+      if (!modifierDialog) return;
+
+      if (modifierDialog.mode === 'ADD') {
+        addLineToCart(modifierDialog.product, modifierDialog.variant, selectedModifiers);
+      } else if (modifierDialog.lineId) {
+        setCart((prev) =>
+          prev.map((line) =>
+            line.lineId === modifierDialog.lineId
+              ? { ...line, modifiers: selectedModifiers }
+              : line
+          )
+        );
+      }
+
+      setModifierDialog(null);
+    },
+    [addLineToCart, modifierDialog]
+  );
+
+  const updateLineQuantity = useCallback(
+    (lineId: string, delta: number) => {
+      setCart((prev) => {
+        const idx = prev.findIndex((item) => item.lineId === lineId);
+        if (idx === -1) return prev;
+        const current = prev[idx];
+        const nextQty = current.quantity + delta;
+        if (nextQty <= 0) {
+          setUndoEntry({ item: current, index: idx });
+          const next = prev.filter((item) => item.lineId !== lineId);
+          if (selectedLineId === lineId) {
+            setSelectedLineId(next.length > 0 ? next[next.length - 1].lineId : null);
+          }
+          return next;
+        }
+        const next = [...prev];
+        next[idx] = { ...current, quantity: nextQty };
+        return next;
+      });
+    },
+    [selectedLineId]
+  );
+
+  const removeLineFromCart = useCallback(
+    (lineId: string) => {
+      setCart((prev) => {
+        const idx = prev.findIndex((item) => item.lineId === lineId);
+        if (idx === -1) return prev;
+        setUndoEntry({ item: prev[idx], index: idx });
+        const next = prev.filter((item) => item.lineId !== lineId);
+        if (selectedLineId === lineId) {
+          setSelectedLineId(next.length > 0 ? next[next.length - 1].lineId : null);
+        }
+        return next;
+      });
+    },
+    [selectedLineId]
+  );
+
+  const handleUndoRemove = useCallback(() => {
+    if (!undoEntry) return;
+    setCart((prev) => {
+      const next = [...prev];
+      const targetIndex = Math.min(undoEntry.index, next.length);
+      next.splice(targetIndex, 0, undoEntry.item);
+      return next;
+    });
+    setSelectedLineId(undoEntry.item.lineId);
+    setUndoEntry(null);
+  }, [undoEntry]);
+
+  const handleCobrar = useCallback(async () => {
+    if (cart.length === 0 || submittingOrder) return;
+    setSubmittingOrder(true);
+    setOrderError(null);
+    setOrderNotice(null);
+
     try {
       const payload = {
-        sesionCajaId: cajaActual.id, 
-        totalEsperado: totalVenta,
-        clienteId: clienteId, // <-- Ahora pasamos el cliente al Backend
-        items: carrito.map(item => ({ 
-          productoId: item.producto.id, 
-          cantidad: item.cantidad 
+        sesionCajaId: cajaActual?.id ?? null,
+        customerName: customerName.trim(),
+        kitchenNotes: kitchenNotes.trim(),
+        paymentMethod,
+        items: cart.map((line) => ({
+          variantId: line.variantId,
+          quantity: line.quantity,
+          modifierIds: line.modifiers.map((m) => m.id),
         })),
-        pagos: pagos // <-- Enviamos el array completo de pagos mixtos
       };
 
-      const response = await apiFetch<any>('/ventas', {
-        method: 'POST',
-        body: JSON.stringify(payload)
-      });
-      
-      setCarrito([]); 
-      setIsCobroModalOpen(false);
-      toast.success(`Venta #${response.numeroVenta} procesada exitosamente`);
-      
-    } catch (error: any) { 
-      toast.error(error.message || "Error al procesar la venta. Intente nuevamente."); 
-    } finally { 
-      setCargandoCobro(false); 
-      setTimeout(() => searchInputRef.current?.focus(), 100); 
+      const { order, printPayload, printError } = await submitOrder(
+        payload,
+        cart,
+        totalAmount,
+        nextOrderNumber
+      );
+
+      let finalOrder: SentOrder = order;
+      let failedPrint = printError;
+
+      if (!printError && printPayload) {
+        const thermalResult = printKitchenTicket80mm(printPayload, null);
+        if (!thermalResult.printed) {
+          failedPrint = true;
+          finalOrder = { ...order, printStatus: 'FAILED' };
+        }
+      }
+
+      setSentOrders((prev) => [finalOrder, ...prev]);
+      setCart([]);
+      setSelectedLineId(null);
+      setUndoEntry(null);
+      setCustomerName('');
+      setKitchenNotes('');
+
+      if (failedPrint) {
+        setOrderError(
+          `No se imprimió la comanda ${finalOrder.orderNumber}. Usá Reimprimir.`
+        );
+      } else {
+        setOrderNotice(
+          `Pedido #${finalOrder.orderNumber} cobrado (${formatPrice(finalOrder.totalAmount)} · ${PAYMENT_METHOD_LABELS[finalOrder.paymentMethod]}).`
+        );
+      }
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : 'No se pudo registrar el pedido. Revisá si hay una caja abierta e intentá nuevamente.';
+      setOrderError(message);
+    } finally {
+      setSubmittingOrder(false);
     }
-  };
+  }, [
+    cajaActual,
+    cart,
+    customerName,
+    kitchenNotes,
+    nextOrderNumber,
+    paymentMethod,
+    submittingOrder,
+    totalAmount,
+  ]);
+
+  const handleChangeOrderStatus = useCallback(
+    async (orderId: number, status: OrderStatus) => {
+      const target = sentOrders.find((o) => o.id === orderId);
+      if (!target) return;
+      setOrderError(null);
+
+      try {
+        const updatedRemote = await updateOrderStatusRemote(
+          orderId,
+          status,
+          target.syncedWithBackend
+        );
+        setSentOrders((prev) =>
+          prev.map((o) => (o.id === orderId ? updatedRemote ?? { ...o, status } : o))
+        );
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : 'No se pudo actualizar el estado del pedido.';
+        setOrderError(message);
+      }
+    },
+    [sentOrders]
+  );
+
+  const handleConfirmCancelOrder = useCallback(async () => {
+    if (!orderToCancel) return;
+    const target = orderToCancel;
+    setOrderToCancel(null);
+    setOrderError(null);
+
+    try {
+      const updatedRemote = await updateOrderStatusRemote(
+        target.id,
+        'ANULADO',
+        target.syncedWithBackend
+      );
+      const cancelledOrder: SentOrder = updatedRemote ?? { ...target, status: 'ANULADO' };
+
+      setSentOrders((prev) =>
+        prev.map((o) => (o.id === target.id ? cancelledOrder : o))
+      );
+
+      const printData = await fetchPrintPayload(cancelledOrder, true, 'ANULADO');
+      setTicketState({ payload: printData, banner: 'ANULADO' });
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : 'No se pudo anular el pedido.';
+      setOrderError(message);
+    }
+  }, [orderToCancel]);
+
+  const handleInspectOrReprint = useCallback(
+    async (order: SentOrder, banner: TicketBannerType, directPrint: boolean) => {
+      try {
+        const isReprint = banner === 'REIMPRESIÓN' || banner === 'CAMBIO' || banner === 'ANULADO';
+        const printData = await fetchPrintPayload(order, isReprint, banner);
+
+        if (directPrint) {
+          const result = printKitchenTicket80mm(printData, banner);
+          setSentOrders((prev) =>
+            prev.map((o) =>
+              o.id === order.id
+                ? {
+                    ...o,
+                    printStatus: result.printed ? 'PRINTED' : 'FAILED',
+                    printAttempts: printData.printAttempts,
+                  }
+                : o
+            )
+          );
+          if (!result.printed) {
+            setOrderError(
+              result.errorMessage ?? `No se imprimió la comanda ${order.orderNumber}.`
+            );
+          }
+          return;
+        }
+
+        setTicketState({ payload: printData, banner });
+      } catch {
+        setSentOrders((prev) =>
+          prev.map((o) =>
+            o.id === order.id ? { ...o, printStatus: 'FAILED' } : o
+          )
+        );
+        setOrderError(`No se imprimió la comanda ${order.orderNumber}.`);
+      }
+    },
+    []
+  );
+
+  const handleModalPrintResult = useCallback(
+    (orderId: number, success: boolean, _banner: TicketBannerType) => {
+      setSentOrders((prev) =>
+        prev.map((o) =>
+          o.id === orderId ? { ...o, printStatus: success ? 'PRINTED' : 'FAILED' } : o
+        )
+      );
+    },
+    []
+  );
+
+  // Atajos globales de teclado
+  useEffect(() => {
+    const handleGlobalKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isTyping =
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target instanceof HTMLSelectElement;
+
+      if (modifierDialog || orderToCancel || ticketState) {
+        return;
+      }
+
+      if (e.key === 'F10') {
+        e.preventDefault();
+        if (cart.length > 0) {
+          void handleCobrar();
+        }
+        return;
+      }
+
+      if (e.key === 'F4') {
+        e.preventDefault();
+        setRightTab('CURRENT');
+        notesInputRef.current?.focus();
+        return;
+      }
+
+      if (e.key === 'F8') {
+        e.preventDefault();
+        setRightTab((prev) => (prev === 'CURRENT' ? 'SENT' : 'CURRENT'));
+        return;
+      }
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && undoEntry && !isTyping) {
+        e.preventDefault();
+        handleUndoRemove();
+        return;
+      }
+
+      if (e.key === 'Escape') {
+        if (filterText) {
+          e.preventDefault();
+          setFilterText('');
+        }
+        if (isTyping) {
+          target?.blur();
+        }
+        return;
+      }
+
+      if (isTyping) return;
+
+      if (e.key === '/') {
+        e.preventDefault();
+        filterInputRef.current?.focus();
+        return;
+      }
+
+      if (e.key >= '1' && e.key <= '9') {
+        const index = Number(e.key) - 1;
+        if (categories[index]) {
+          e.preventDefault();
+          setActiveCategoryId(categories[index].id);
+          setFilterText('');
+        }
+        return;
+      }
+
+      if (e.key.toLowerCase() === 'm' && selectedLineId) {
+        const line = cart.find((item) => item.lineId === selectedLineId);
+        if (line) {
+          e.preventDefault();
+          handleEditCartLineModifiers(line);
+        }
+        return;
+      }
+
+      if (e.key === 'Delete' && selectedLineId) {
+        e.preventDefault();
+        removeLineFromCart(selectedLineId);
+      }
+    };
+
+    window.addEventListener('keydown', handleGlobalKeyDown);
+    return () => window.removeEventListener('keydown', handleGlobalKeyDown);
+  }, [
+    cart,
+    categories,
+    filterText,
+    handleCobrar,
+    handleEditCartLineModifiers,
+    handleUndoRemove,
+    modifierDialog,
+    orderToCancel,
+    removeLineFromCart,
+    selectedLineId,
+    ticketState,
+    undoEntry,
+  ]);
 
   return (
-    <div className="flex h-[calc(100vh-65px)] gap-4 relative">
-      <div className="flex flex-col flex-1 gap-4 overflow-hidden">
-        <Card className="p-0 border-2 border-orange-400 shadow-xl overflow-visible z-30 relative">
-          <form onSubmit={handleEnter} className="flex">
-            <div className="relative flex-1">
-              <div className="absolute inset-y-0 left-0 pl-6 flex items-center pointer-events-none">
-                <Search size={32} className={cargandoBusqueda ? "text-orange-500 animate-spin" : "text-slate-400"} />
-              </div>
-              <input
-                ref={searchInputRef} 
-                type="text" 
-                value={busqueda} 
-                onChange={(e) => setBusqueda(e.target.value)} 
-                onKeyDown={handleKeyDownBuscador}
-                placeholder="ESCANEAR O BUSCAR PRODUCTO..."
-                className="w-full h-24 bg-white text-slate-900 pl-16 pr-6 rounded-lg focus:outline-none font-black text-3xl tracking-tight placeholder:text-slate-300 transition-all"
-                autoFocus autoComplete="off"
+    <div className="h-full w-full flex flex-col bg-surface-base text-ink-primary overflow-hidden">
+      {/* Banner explícito ante fallas de impresión */}
+      {failedPrintOrders.length > 0 && (
+        <div
+          role="alert"
+          className="px-4 py-2 bg-surface-card border-b border-brand-danger flex items-center justify-between gap-4 shrink-0"
+        >
+          <div className="flex items-center gap-2 text-brand-danger font-bold text-base">
+            <AlertCircle size={18} />
+            <span>
+              No se imprimió la comanda {failedPrintOrders[0].orderNumber}. Revisá el papel o la impresora.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => void handleInspectOrReprint(failedPrintOrders[0], 'REIMPRESIÓN', true)}
+            className="px-3 py-1 border border-brand-danger text-brand-danger font-bold text-sm flex items-center gap-1.5 hover:bg-brand-danger hover:text-ink-primary"
+          >
+            <Printer size={15} />
+            <span>Reimprimir</span>
+          </button>
+        </div>
+      )}
+
+      {/* Cuerpo principal: Productos (izq) + Pedido y Total (der) siempre visibles a la vez */}
+      <div className="flex-1 flex overflow-hidden">
+        {/* PANEL IZQUIERDO: CARTA EN FILAS CON COLUMNAS FIJAS */}
+        <section className="flex-1 flex flex-col border-r border-surface-line overflow-hidden">
+          {/* Categorías con orden fijo y atajos [1..9] */}
+          <div className="p-2 bg-surface-card border-b border-surface-line flex items-center gap-2 overflow-x-auto shrink-0">
+            {categories.map((cat, idx) => {
+              const isSelected = !filterText && cat.id === activeCategoryId;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => {
+                    setActiveCategoryId(cat.id);
+                    setFilterText('');
+                  }}
+                  className={`px-3 py-2 border text-base font-bold whitespace-nowrap flex items-center gap-1.5 shrink-0 ${
+                    isSelected
+                      ? 'border-brand-cyan bg-brand-cyan/15 text-brand-cyan'
+                      : 'border-surface-line bg-surface-base text-ink-primary hover:border-ink-secondary'
+                  }`}
+                >
+                  <span className="text-sm font-semibold opacity-75">[{idx + 1}]</span>
+                  <span>{cat.name}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Barra de filtro rápido + estado de conexión */}
+          <div className="px-4 py-2 bg-surface-base border-b border-surface-line flex items-center justify-between gap-4 shrink-0">
+            <div className="relative flex-1 max-w-md">
+              <Search
+                size={18}
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-secondary pointer-events-none"
               />
+              <input
+                ref={filterInputRef}
+                type="text"
+                value={filterText}
+                onChange={(e) => setFilterText(e.target.value)}
+                placeholder="Filtrar producto [/]..."
+                className="w-full pl-10 pr-8 py-2 bg-surface-card border border-surface-line text-ink-primary text-base placeholder:text-ink-secondary focus:outline-none focus:border-brand-cyan"
+              />
+              {filterText && (
+                <button
+                  type="button"
+                  onClick={() => setFilterText('')}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-secondary hover:text-ink-primary p-1"
+                  aria-label="Limpiar filtro"
+                >
+                  <X size={16} />
+                </button>
+              )}
             </div>
-          </form>
 
-          {resultadosMultiples.length > 0 && (
-            <div className="absolute top-full mt-2 left-0 right-0 bg-white border border-slate-200 rounded-lg shadow-2xl max-h-[400px] overflow-y-auto z-50">
-                <div className="p-3 bg-slate-50 text-xs font-bold text-slate-500 uppercase tracking-wider border-b border-slate-200 flex justify-between">
-                  <span>Resultados Encontrados</span><span className="text-slate-400">Use ↓ ↑ y Enter</span>
-                </div>
-              {resultadosMultiples.map((prod, index) => (
-                <div key={prod.id} onClick={() => agregarAlCarrito(prod)} className={`p-4 border-b border-slate-100 cursor-pointer flex justify-between items-center transition-all ${index === indiceSeleccionado ? 'bg-orange-50 border-l-8 border-l-orange-500 scale-[1.01]' : 'hover:bg-slate-50'}`}>
-                  <div className="flex items-center gap-4">
-                    <PackageOpen size={28} className={index === indiceSeleccionado ? "text-orange-600" : "text-slate-400"} />
-                    <div>
-                      <div className={`text-xl font-black ${index === indiceSeleccionado ? 'text-orange-950' : 'text-slate-900'}`}>{prod.nombre}</div>
-                      <div className="text-xs text-slate-500 font-bold uppercase mt-0.5">Stock: {prod.stockActual} | SKU: {prod.sku || 'N/A'}</div>
-                    </div>
-                  </div>
-                  <div className="font-mono font-black text-3xl text-orange-600">${prod.precioVentaActual.toFixed(2)}</div>
-                </div>
-              ))}
-            </div>
-          )}
-        </Card>
-
-        <Card className="flex-1 flex flex-col overflow-hidden p-0 border-slate-200 z-10">
-          <div className="grid grid-cols-12 gap-2 p-3 border-b bg-slate-50 text-[10px] font-black text-slate-500 uppercase tracking-widest relative">
-            <div className="col-span-5">Detalle Producto</div>
-            <div className="col-span-2 text-center">P. Unit</div>
-            <div className="col-span-3 text-center">Cant.</div>
-            <div className="col-span-2 text-right pr-12">Subtotal</div>
-            {carrito.length > 0 && (
-              <button onClick={() => setIsVaciarModalOpen(true)} className="absolute right-3 top-1/2 -translate-y-1/2 p-2 bg-red-50 text-red-500 hover:bg-red-500 hover:text-white rounded-md transition-all shadow-sm">
-                <Trash2 size={16} strokeWidth={2.5} />
-              </button>
-            )}
-          </div>
-          
-          <div className="flex-1 overflow-y-auto bg-white">
-            {carritoCalculado.length === 0 ? (
-              <div className="h-full flex flex-col items-center justify-center text-slate-300">
-                <ShoppingCart size={80} strokeWidth={1} className="opacity-20 mb-4" />
-                <p className="text-xl font-black uppercase tracking-tighter">Esperando Escaneo...</p>
-              </div>
-            ) : (
-              [...carritoCalculado].reverse().map((item) => (
-                <div key={item.producto.id} className={`grid grid-cols-12 gap-2 p-2.5 items-center border-b border-slate-50 transition-all duration-300 ${ultimoItemAgregadoId === item.producto.id ? 'bg-green-50 animate-pulse scale-[1.01]' : 'hover:bg-slate-50'}`}>
-                  <div className="font-black text-slate-900 text-base leading-none flex items-center gap-2 col-span-5">
-                    {item.producto.nombre}
-                    {item.promoNombre && <span className="flex items-center gap-1 bg-orange-100 text-orange-700 text-[9px] px-1.5 py-0.5 rounded border border-orange-200 uppercase tracking-widest"><Tag size={10} /> Promo</span>}
-                  </div>
-                  <div className="col-span-2 text-center flex flex-col items-center">
-                    {item.promoNombre && <span className="text-[10px] line-through text-slate-400 font-mono">${item.precioOriginal.toFixed(2)}</span>}
-                    <span className={`font-mono font-bold ${item.promoNombre ? 'text-orange-600' : 'text-slate-500'}`}>${item.precioCobrado.toFixed(2)}</span>
-                  </div>
-                    <div className="col-span-3 flex justify-center items-center gap-1">
-                      {item.producto.unidadMedida === 'KG' || item.producto.unidadMedida === 'LITRO' ? (
-                        <span className="w-full text-center font-black text-orange-600 text-2xl">
-                          {item.cantidad.toFixed(3)} <span className="text-xs text-slate-500">{item.producto.unidadMedida}</span>
-                        </span>
-                      ) : (
-                        <>
-                          <button onClick={() => modificarCantidad(item.producto.id, -1)} className="w-10 h-10 flex items-center justify-center bg-slate-100 text-slate-600 hover:bg-orange-100 hover:text-orange-600 rounded-lg transition-colors active:scale-90 shadow-sm"><Minus size={20} strokeWidth={3} /></button>
-                          <span className="w-12 text-center font-black text-slate-900 text-2xl">{item.cantidad}</span>
-                          <button onClick={() => modificarCantidad(item.producto.id, 1)} className="w-10 h-10 flex items-center justify-center bg-slate-100 text-slate-600 hover:bg-orange-100 hover:text-orange-600 rounded-lg transition-colors active:scale-90 shadow-sm"><Plus size={20} strokeWidth={3} /></button>
-                        </>
-                      )}
-                  </div>
-                  <div className="col-span-2 flex justify-end items-center gap-2">
-                    <span className="font-mono font-black text-slate-900 text-lg">${item.subtotal.toFixed(2)}</span>
-                    <button onClick={() => eliminarDelCarrito(item.producto.id)} className="text-slate-300 hover:text-red-600 transition-colors p-1.5 hover:bg-red-50 rounded-md"><X size={20} strokeWidth={3} /></button>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        </Card>
-      </div>
-
-      <Card className="w-[400px] flex flex-col p-0 overflow-hidden shadow-2xl border-slate-300 z-10">
-        <div className="p-8 flex-1 flex flex-col justify-end bg-white">
-          <div className="space-y-4 mb-auto w-full">
-            <div className="flex justify-between items-end border-b pb-2 border-slate-100">
-              <span className="text-xs font-black text-slate-400 uppercase tracking-widest flex items-center gap-2">Artículos</span>
-              <span className="text-3xl font-black text-slate-900">
-                {carritoCalculado.reduce((acc, item) => acc + (item.producto.unidadMedida === 'KG' || item.producto.unidadMedida === 'LITRO' ? 1 : item.cantidad), 0)}
+            <div className="flex items-center gap-3 text-sm text-ink-secondary shrink-0">
+              <span>Orden fijo de caja</span>
+              <span className="border-l border-surface-line pl-3">
+                {catalogSource === 'api' ? 'Carta conectada a BD' : 'Carta local (sin sesión)'}
               </span>
             </div>
-            <div className="flex justify-between items-end border-b pb-2 border-slate-100">
-              <span className="text-xs font-black text-slate-400 uppercase tracking-widest">Subtotal Bruto</span>
-              <span className="text-2xl font-bold text-slate-500 font-mono">${subtotalBruto.toFixed(2)}</span>
-            </div>
-            {totalAhorrado > 0 && (
-              <div className="flex justify-between items-end border-b pb-2 border-orange-100 text-orange-500">
-                <span className="text-xs font-black uppercase tracking-widest">Descuentos</span>
-                <span className="text-xl font-bold font-mono">-${totalAhorrado.toFixed(2)}</span>
+          </div>
+
+          {/* Tabla de productos en filas (sin grilla de tarjetas con fotos) */}
+          <div className="flex-1 overflow-y-auto">
+            {loadingMenu ? (
+              <div className="h-full flex items-center justify-center p-8 text-ink-secondary text-base">
+                Cargando carta de Burguer Zone...
               </div>
+            ) : menuError ? (
+              <div className="h-full flex flex-col items-center justify-center p-8 gap-3 text-center">
+                <p className="text-brand-danger font-bold text-base">{menuError}</p>
+                <button
+                  type="button"
+                  onClick={() => void loadCatalog()}
+                  className="px-4 py-2 border border-surface-line bg-surface-card text-ink-primary font-semibold text-base"
+                >
+                  Reintentar carga
+                </button>
+              </div>
+            ) : visibleProducts.length === 0 ? (
+              <div className="h-full flex flex-col items-center justify-center p-8 gap-2 text-center">
+                <p className="text-ink-primary font-semibold text-base">
+                  No se encontraron productos para "{filterText}".
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setFilterText('')}
+                  className="px-4 py-2 border border-surface-line bg-surface-card text-ink-primary text-base"
+                >
+                  Mostrar categoría completa [Esc]
+                </button>
+              </div>
+            ) : (
+              <table className="w-full border-collapse">
+                <thead className="sticky top-0 z-10 bg-surface-card border-b border-surface-line">
+                  <tr className="text-left text-sm uppercase tracking-wider text-ink-secondary">
+                    <th className="py-3 px-4 font-bold">Producto</th>
+                    {tableLayoutMode === 'SIMPLE_DOBLE' && (
+                      <>
+                        <th className="py-3 px-3 font-bold text-right w-40">Simple</th>
+                        <th className="py-3 px-3 font-bold text-right w-40">Doble</th>
+                      </>
+                    )}
+                    {tableLayoutMode === 'CHICAS_GRANDES' && (
+                      <>
+                        <th className="py-3 px-3 font-bold text-right w-40">Chicas / Única</th>
+                        <th className="py-3 px-3 font-bold text-right w-40">Grandes</th>
+                      </>
+                    )}
+                    {tableLayoutMode === 'SINGLE' && (
+                      <th className="py-3 px-3 font-bold text-right w-44">Precio</th>
+                    )}
+                    <th className="py-3 px-3 font-bold text-center w-28">Modif.</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-surface-line">
+                  {visibleProducts.map((product) => {
+                    const simpleVariant =
+                      product.variants.find((v) => v.label === 'SIMPLE') ??
+                      product.variants.find((v) => v.label === 'CHICAS') ??
+                      product.variants.find((v) => v.label === 'UNICA');
+                    const dobleVariant =
+                      product.variants.find((v) => v.label === 'DOBLE') ??
+                      product.variants.find((v) => v.label === 'GRANDES');
+                    const primaryVariant = simpleVariant ?? product.variants[0];
+                    const hasModifiers = product.modifierIds.length > 0;
+
+                    return (
+                      <tr key={product.id} className="hover:bg-surface-card/70">
+                        <td className="py-3 px-4 align-middle">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-condensed font-bold text-2xl text-ink-primary leading-none">
+                              {product.name}
+                            </span>
+                            {product.isVeggie && (
+                              <span className="px-2 py-0.5 text-sm font-bold uppercase border border-brand-veggie text-brand-veggie leading-tight">
+                                VEGGIE
+                              </span>
+                            )}
+                            {product.isCombo && (
+                              <span className="px-2 py-0.5 text-sm font-bold uppercase border border-surface-line text-ink-secondary leading-tight">
+                                COMBO
+                              </span>
+                            )}
+                            {product.requiredChoice && (
+                              <span className="px-2 py-0.5 text-sm font-semibold border border-brand-cyan text-brand-cyan leading-tight">
+                                {product.requiredChoice.group === 'PAN'
+                                  ? 'Elegir pan'
+                                  : 'Elegir aderezos'}
+                              </span>
+                            )}
+                          </div>
+                          {product.description && (
+                            <p className="text-sm text-ink-secondary mt-1">
+                              {product.description}
+                            </p>
+                          )}
+                        </td>
+
+                        {tableLayoutMode === 'SINGLE' ? (
+                          <td className="py-2 px-3 text-right align-middle">
+                            {primaryVariant && (
+                              <button
+                                type="button"
+                                onClick={() => handleVariantClick(product, primaryVariant)}
+                                className="w-full py-2.5 px-3 bg-surface-card border border-surface-line text-ink-primary font-condensed font-bold text-xl tabular-nums text-right hover:border-brand-cyan hover:text-brand-cyan"
+                              >
+                                {formatPrice(primaryVariant.price)}
+                              </button>
+                            )}
+                          </td>
+                        ) : (
+                          <>
+                            <td className="py-2 px-3 text-right align-middle">
+                              {simpleVariant ? (
+                                <button
+                                  type="button"
+                                  onClick={() => handleVariantClick(product, simpleVariant)}
+                                  className="w-full py-2.5 px-3 bg-surface-card border border-surface-line text-ink-primary font-condensed font-bold text-xl tabular-nums text-right hover:border-brand-cyan hover:text-brand-cyan"
+                                >
+                                  {formatPrice(simpleVariant.price)}
+                                </button>
+                              ) : (
+                                <span className="text-ink-secondary px-3">—</span>
+                              )}
+                            </td>
+                            <td className="py-2 px-3 text-right align-middle">
+                              {dobleVariant ? (
+                                <button
+                                  type="button"
+                                  onClick={() => handleVariantClick(product, dobleVariant)}
+                                  className="w-full py-2.5 px-3 bg-surface-card border border-surface-line text-ink-primary font-condensed font-bold text-xl tabular-nums text-right hover:border-brand-cyan hover:text-brand-cyan"
+                                >
+                                  {formatPrice(dobleVariant.price)}
+                                </button>
+                              ) : (
+                                <span className="text-ink-secondary px-3">—</span>
+                              )}
+                            </td>
+                          </>
+                        )}
+
+                        <td className="py-2 px-3 text-center align-middle">
+                          {hasModifiers && primaryVariant ? (
+                            <button
+                              type="button"
+                              onClick={() => handleVariantClick(product, primaryVariant, true)}
+                              className="px-2.5 py-2 border border-surface-line bg-surface-base text-ink-secondary text-sm font-semibold hover:border-brand-cyan hover:text-brand-cyan inline-flex items-center gap-1"
+                              title="Agregar con modificadores (SIN / EXTRA)"
+                            >
+                              <SlidersHorizontal size={15} />
+                              <span>SIN/EXT</span>
+                            </button>
+                          ) : (
+                            <span className="text-ink-secondary text-sm">—</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             )}
           </div>
-          <div className="mt-12">
-            <div className="text-xs font-black text-orange-500 uppercase tracking-widest mb-1">Total Final</div>
-            <div className="text-8xl font-black text-slate-950 font-mono tracking-tighter leading-none">
-              <span className="text-4xl align-top mr-1">$</span>{totalVenta.toLocaleString('es-AR', { minimumFractionDigits: 2 })}
-            </div>
+
+          {/* Barra inferior de atajos visibles */}
+          <footer className="px-4 py-2 bg-surface-card border-t border-surface-line flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-ink-secondary shrink-0">
+            <span>
+              <strong className="text-ink-primary">[1-9]</strong> Categorías
+            </span>
+            <span>
+              <strong className="text-ink-primary">[/]</strong> Filtrar
+            </span>
+            <span>
+              <strong className="text-ink-primary">[M]</strong> Modificar ítem
+            </span>
+            <span>
+              <strong className="text-ink-primary">[Supr]</strong> Quitar ítem
+            </span>
+            <span>
+              <strong className="text-ink-primary">[Ctrl+Z]</strong> Deshacer quitar
+            </span>
+            <span>
+              <strong className="text-ink-primary">[F4]</strong> Nota cocina
+            </span>
+            <span>
+              <strong className="text-ink-primary">[F8]</strong> Pedidos enviados
+            </span>
+            <span>
+              <strong className="text-ink-primary">[F10]</strong> Cobrar
+            </span>
+          </footer>
+        </section>
+
+        {/* PANEL DERECHO: PEDIDO ACTUAL + TOTAL + COBRAR / ENVIADOS */}
+        <aside className="w-[440px] xl:w-[480px] flex flex-col bg-surface-card shrink-0 overflow-hidden">
+          <div className="grid grid-cols-2 border-b border-surface-line shrink-0">
+            <button
+              type="button"
+              onClick={() => setRightTab('CURRENT')}
+              className={`py-3 px-4 font-bold text-base flex items-center justify-center gap-2 border-b-2 ${
+                rightTab === 'CURRENT'
+                  ? 'border-brand-cyan text-brand-cyan bg-surface-base'
+                  : 'border-transparent text-ink-secondary hover:text-ink-primary'
+              }`}
+            >
+              <ShoppingBag size={18} />
+              <span>Pedido #{nextOrderNumber}</span>
+              {totalUnits > 0 && (
+                <span className="px-1.5 py-0.5 text-sm bg-brand-cyan/20 text-brand-cyan tabular-nums">
+                  {totalUnits}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setRightTab('SENT')}
+              className={`py-3 px-4 font-bold text-base flex items-center justify-center gap-2 border-b-2 border-l border-l-surface-line ${
+                rightTab === 'SENT'
+                  ? 'border-brand-cyan text-brand-cyan bg-surface-base'
+                  : 'border-transparent text-ink-secondary hover:text-ink-primary'
+              }`}
+            >
+              <ClipboardList size={18} />
+              <span>Enviados [F8]</span>
+              {inPrepCount > 0 && (
+                <span className="px-1.5 py-0.5 text-sm border border-brand-cyan text-brand-cyan tabular-nums">
+                  {inPrepCount}
+                </span>
+              )}
+            </button>
           </div>
-        </div>
 
-        <div className="p-4 bg-slate-50 border-t border-slate-200">
-          <Button 
-            onClick={() => setIsCobroModalOpen(true)}
-            disabled={carrito.length === 0}
-            className={`w-full h-32 text-4xl font-black tracking-tighter shadow-2xl transition-all ${carrito.length > 0 ? 'bg-orange-600 hover:bg-orange-700 animate-pulse-slow' : 'bg-slate-200 text-slate-400 shadow-none'}`}
-          >
-            <div className="flex flex-col items-center"><CreditCard size={40} className="mb-2" /><span>COBRAR (F12)</span></div>
-          </Button>
-        </div>
-      </Card>
+          {rightTab === 'SENT' ? (
+            <SentOrdersPanel
+              orders={sentOrders}
+              loading={loadingOrders}
+              onChangeStatus={(id, status) => void handleChangeOrderStatus(id, status)}
+              onRequestCancel={(order) => setOrderToCancel(order)}
+              onReprint={(order) => void handleInspectOrReprint(order, 'REIMPRESIÓN', true)}
+              onPrintChange={(order) => void handleInspectOrReprint(order, 'CAMBIO', false)}
+              onInspectTicket={(order) => void handleInspectOrReprint(order, null, false)}
+            />
+          ) : (
+            <>
+              {/* Barra de Deshacer al quitar ítem */}
+              {undoEntry && (
+                <div className="px-3 py-2 bg-surface-base border-b border-brand-cyan flex items-center justify-between gap-2 shrink-0">
+                  <span className="text-sm text-ink-primary truncate">
+                    Se quitó <strong>{formatDisplayProductName(undoEntry.item)}</strong>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleUndoRemove}
+                    className="px-2.5 py-1 border border-brand-cyan text-brand-cyan text-sm font-bold flex items-center gap-1 shrink-0 hover:bg-brand-cyan/15"
+                  >
+                    <RotateCcw size={14} />
+                    <span>Deshacer [Ctrl+Z]</span>
+                  </button>
+                </div>
+              )}
 
-      <CobroModal 
-        isOpen={isCobroModalOpen} 
-        onClose={() => { setIsCobroModalOpen(false); setTimeout(() => searchInputRef.current?.focus(), 50); }} 
-        totalVenta={totalVenta} 
-        onConfirmar={confirmarVenta} 
-        cargando={cargandoCobro} 
+              {orderNotice && (
+                <div className="px-3 py-2 bg-surface-base border-b border-brand-veggie text-brand-veggie text-sm font-semibold flex items-center justify-between gap-2 shrink-0">
+                  <span>{orderNotice}</span>
+                  <button
+                    type="button"
+                    onClick={() => setRightTab('SENT')}
+                    className="underline font-bold shrink-0"
+                  >
+                    Ver enviados
+                  </button>
+                </div>
+              )}
+
+              {orderError && (
+                <div
+                  role="alert"
+                  className="px-3 py-2 bg-surface-base border-b border-brand-danger text-brand-danger text-sm font-semibold shrink-0"
+                >
+                  {orderError}
+                </div>
+              )}
+
+              {/* Datos breves Take Away */}
+              <div className="p-3 border-b border-surface-line grid grid-cols-2 gap-2 shrink-0 bg-surface-base">
+                <input
+                  type="text"
+                  value={customerName}
+                  onChange={(e) => setCustomerName(e.target.value)}
+                  placeholder="Nombre cliente (opcional)"
+                  maxLength={80}
+                  className="px-3 py-2 bg-surface-card border border-surface-line text-ink-primary text-base placeholder:text-ink-secondary focus:outline-none focus:border-brand-cyan"
+                />
+                <input
+                  ref={notesInputRef}
+                  type="text"
+                  value={kitchenNotes}
+                  onChange={(e) => setKitchenNotes(e.target.value)}
+                  placeholder="Nota cocina [F4]"
+                  maxLength={300}
+                  className="px-3 py-2 bg-surface-card border border-surface-line text-ink-primary text-base placeholder:text-ink-secondary focus:outline-none focus:border-brand-cyan"
+                />
+              </div>
+
+              {/* Ítems del pedido actual */}
+              <div className="flex-1 overflow-y-auto divide-y divide-surface-line">
+                {cart.length === 0 ? (
+                  <div className="h-full flex flex-col items-center justify-center p-6 text-center">
+                    <p className="text-ink-primary font-semibold text-base">
+                      Pedido vacío · Take Away
+                    </p>
+                    <p className="text-ink-secondary text-base mt-1">
+                      Elegí un producto de la carta en la columna izquierda para empezar.
+                    </p>
+                  </div>
+                ) : (
+                  cart.map((line) => {
+                    const isSelected = line.lineId === selectedLineId;
+                    const product = productById.get(line.productId);
+                    const canModify = Boolean(product && product.modifierIds.length > 0);
+
+                    return (
+                      <div
+                        key={line.lineId}
+                        onClick={() => setSelectedLineId(line.lineId)}
+                        className={`p-3 cursor-pointer border-l-4 ${
+                          isSelected
+                            ? 'border-l-brand-cyan bg-surface-base'
+                            : 'border-l-transparent hover:bg-surface-base/50'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-condensed font-bold text-xl text-ink-primary leading-tight">
+                                {line.quantity}x {line.productName}
+                                {line.variantLabel !== 'UNICA' ? ` (${line.variantLabel})` : ''}
+                              </span>
+                              {line.isVeggie && (
+                                <span className="px-1.5 py-0.5 text-xs font-bold uppercase border border-brand-veggie text-brand-veggie">
+                                  VEGGIE
+                                </span>
+                              )}
+                            </div>
+
+                            {line.modifiers.length > 0 && (
+                              <ul className="mt-1 pl-3 space-y-0.5 border-l border-surface-line">
+                                {line.modifiers.map((mod) => (
+                                  <li
+                                    key={mod.id}
+                                    className="text-sm font-semibold text-ink-secondary flex items-center justify-between gap-2"
+                                  >
+                                    <span>{formatModifierKitchenLabel(mod)}</span>
+                                    {mod.extraPrice > 0 && (
+                                      <span className="tabular-nums text-ink-primary">
+                                        +{formatPrice(mod.extraPrice)}
+                                      </span>
+                                    )}
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
+                          </div>
+
+                          <span className="font-condensed font-bold text-2xl text-ink-primary tabular-nums shrink-0">
+                            {formatPrice(getLineSubtotal(line))}
+                          </span>
+                        </div>
+
+                        <div className="mt-2 flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                updateLineQuantity(line.lineId, -1);
+                              }}
+                              className="w-9 h-9 border border-surface-line bg-surface-card text-ink-primary flex items-center justify-center hover:border-ink-secondary"
+                              aria-label="Restar unidad"
+                            >
+                              <Minus size={16} />
+                            </button>
+                            <span className="w-8 text-center font-condensed font-bold text-xl tabular-nums">
+                              {line.quantity}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                updateLineQuantity(line.lineId, 1);
+                              }}
+                              className="w-9 h-9 border border-surface-line bg-surface-card text-ink-primary flex items-center justify-center hover:border-ink-secondary"
+                              aria-label="Sumar unidad"
+                            >
+                              <Plus size={16} />
+                            </button>
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            {canModify && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleEditCartLineModifiers(line);
+                                }}
+                                className="px-2.5 py-1.5 border border-surface-line text-ink-secondary text-sm font-semibold hover:border-brand-cyan hover:text-brand-cyan"
+                              >
+                                Modif. {isSelected ? '[M]' : ''}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                removeLineFromCart(line.lineId);
+                              }}
+                              className="px-2.5 py-1.5 border border-surface-line text-ink-secondary text-sm font-semibold hover:border-brand-danger hover:text-brand-danger flex items-center gap-1"
+                              aria-label="Quitar ítem"
+                            >
+                              <X size={15} />
+                              <span>Quitar</span>
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              {/* Pie fijo: Medio de pago + Total + Botón Cobrar */}
+              <div className="p-4 border-t border-surface-line bg-surface-base space-y-3 shrink-0">
+                <div>
+                  <span className="block text-sm font-semibold text-ink-secondary uppercase mb-1.5">
+                    Medio de pago (prepago)
+                  </span>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {PAYMENT_METHODS.map((method) => {
+                      const active = paymentMethod === method;
+                      return (
+                        <button
+                          key={method}
+                          type="button"
+                          onClick={() => setPaymentMethod(method)}
+                          className={`py-2 px-2 border text-sm font-bold text-center ${
+                            active
+                              ? 'border-brand-cyan bg-brand-cyan/15 text-brand-cyan'
+                              : 'border-surface-line bg-surface-card text-ink-primary hover:border-ink-secondary'
+                          }`}
+                        >
+                          {PAYMENT_METHOD_LABELS[method]}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="flex items-baseline justify-between pt-2 border-t border-surface-line">
+                  <span className="text-base font-bold uppercase text-ink-secondary">
+                    Total ({totalUnits} {totalUnits === 1 ? 'ítem' : 'ítems'})
+                  </span>
+                  <span className="font-condensed font-bold text-5xl text-ink-primary tabular-nums leading-none">
+                    {formatPrice(totalAmount)}
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={cart.length === 0 || submittingOrder}
+                  onClick={() => void handleCobrar()}
+                  className={`w-full py-4 px-4 font-condensed font-bold text-2xl uppercase tracking-wide flex items-center justify-center gap-3 ${
+                    cart.length === 0 || submittingOrder
+                      ? 'bg-surface-card border border-surface-line text-ink-secondary cursor-not-allowed'
+                      : 'bg-brand-orange text-surface-base hover:opacity-90'
+                  }`}
+                >
+                  <span>{submittingOrder ? 'Registrando cobro...' : 'Cobrar'}</span>
+                  <span className="text-base font-sans font-bold">[F10]</span>
+                </button>
+              </div>
+            </>
+          )}
+        </aside>
+      </div>
+
+      {/* Panel de Modificadores y Elecciones Obligatorias */}
+      <ModifierPanel
+        isOpen={Boolean(modifierDialog)}
+        product={modifierDialog?.product ?? null}
+        variant={modifierDialog?.variant ?? null}
+        allModifiers={allModifiers}
+        initialSelectedIds={modifierDialog?.initialModifierIds ?? []}
+        submitLabel={modifierDialog?.mode === 'EDIT' ? 'Guardar cambios' : 'Agregar al pedido'}
+        onClose={() => setModifierDialog(null)}
+        onConfirm={handleConfirmModifiers}
       />
 
+      {/* Confirmación obligatoria para ANULAR un pedido ya enviado */}
       <ConfirmModal
-        isOpen={isVaciarModalOpen}
-        onClose={() => { setIsVaciarModalOpen(false); setTimeout(() => searchInputRef.current?.focus(), 50); }}
-        onConfirm={vaciarCarrito}
-        titulo="¿Vaciar la venta actual?"
-        mensaje="Se eliminarán todos los productos escaneados."
-        textoConfirmar="Sí, vaciar"
+        isOpen={Boolean(orderToCancel)}
+        onClose={() => setOrderToCancel(null)}
+        onConfirm={() => void handleConfirmCancelOrder()}
+        titulo={
+          orderToCancel
+            ? `¿Anular pedido #${orderToCancel.orderNumber}?`
+            : '¿Anular pedido?'
+        }
+        mensaje="Se imprimirá una comanda de cocina encabezada ANULADO, se devolverán los insumos descontados y el pedido quedará anulado."
+        textoConfirmar="Sí, anular pedido"
       />
 
-       <PesoModal
-          isOpen={isPesoModalOpen}
-          producto={productoParaPeso}
-          onClose={() => { 
-            setIsPesoModalOpen(false); 
-            setProductoParaPeso(null);
-            setTimeout(() => searchInputRef.current?.focus(), 50); 
-          }}
-          onConfirm={(peso) => {
-            if (productoParaPeso) agregarAlCarrito(productoParaPeso, peso);
-            setIsPesoModalOpen(false);
-            setProductoParaPeso(null);
-          }}
-        />
+      {/* Vista previa plana e impresión 80 mm de Comanda de Cocina */}
+      <KitchenTicketModal
+        payload={ticketState?.payload ?? null}
+        initialBanner={ticketState?.banner}
+        onClose={() => setTicketState(null)}
+        onPrintResult={handleModalPrintResult}
+      />
     </div>
   );
 };

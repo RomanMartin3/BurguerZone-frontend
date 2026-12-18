@@ -31,7 +31,7 @@ export const Login = () => {
         rol: res.rol,
         negocioId: res.negocioId,
       });
-      navigate('/dashboard');
+      navigate('/');
     } catch (err: any) {
       setError(err.message || 'El email o la contraseña son incorrectos.');
     } finally {
@@ -73,7 +73,7 @@ export const Login = () => {
             <ShoppingBag size={19} className="text-white" />
           </div>
           <span className="text-xl font-black tracking-tighter text-white">
-            TIN<span className="text-orange-400">MARKET</span>
+            BURGUER <span className="text-orange-400">ZONE</span>
           </span>
         </div>
 
@@ -118,7 +118,7 @@ export const Login = () => {
           </div>
         </div>
 
-        <p className="text-slate-600 text-xs">© 2025 TinMarket · Todos los derechos reservados</p>
+        <p className="text-slate-600 text-xs">© 2026 Burguer Zone · Todos los derechos reservados</p>
       </div>
 
       {/* ════════════════════════
@@ -146,7 +146,7 @@ export const Login = () => {
                 <ShoppingBag size={16} className="text-white" />
               </div>
               <span className="text-base font-black tracking-tighter text-slate-900">
-                TIN<span className="text-orange-500">MARKET</span>
+                BURGUER <span className="text-orange-500">ZONE</span>
               </span>
             </div>
 

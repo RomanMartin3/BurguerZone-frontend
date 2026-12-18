@@ -163,7 +163,7 @@ export const HistorialVentas = () => {
                   )}
 
                   <div className="text-center mb-6 border-b-2 border-dashed border-slate-300 pb-4">
-                    <h3 className="font-black text-xl tracking-tighter">TINMARKET</h3>
+                    <h3 className="font-black text-xl tracking-tighter">BURGUER ZONE</h3>
                     <p className="text-xs text-slate-500 font-mono mt-1">TICKET Nº {ventaSeleccionada.numeroVenta}</p>
                     <p className="text-xs text-slate-500 font-mono">{formatearFecha(ventaSeleccionada.fechaVenta || ventaSeleccionada.fecha)}</p>
                   </div>

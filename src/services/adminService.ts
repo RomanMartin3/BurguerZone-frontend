@@ -1,0 +1,133 @@
+import { apiFetch } from './api';
+import type {
+  AdminMenuVariantRow,
+  IngredientDTO,
+  IngredientRequest,
+  StockMovementDTO,
+  StockMovementRequest,
+  UpdateVariantPriceRequest,
+} from '../types/admin';
+
+interface ApiMenuItemAdminDTO {
+  id: number;
+  categoryId: number;
+  categoryName: string;
+  name: string;
+  isVeggie: boolean;
+  isCombo: boolean;
+  displayOrder: number;
+  active: boolean;
+  variants: {
+    id: number;
+    menuItemId: number;
+    label: string;
+    price: number;
+    displayOrder: number;
+    active: boolean;
+  }[];
+}
+
+export const fetchIngredients = async (onlyActive = false): Promise<IngredientDTO[]> => {
+  const data = await apiFetch<IngredientDTO[]>(
+    `/v1/ingredients?onlyActive=${onlyActive ? 'true' : 'false'}`
+  );
+  return data.map((i) => ({
+    ...i,
+    currentStock: Number(i.currentStock),
+    minStockAlert: Number(i.minStockAlert),
+    unitCost: Number(i.unitCost),
+  }));
+};
+
+export const createIngredient = async (payload: IngredientRequest): Promise<IngredientDTO> => {
+  const created = await apiFetch<IngredientDTO>('/v1/ingredients', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  return {
+    ...created,
+    currentStock: Number(created.currentStock),
+    minStockAlert: Number(created.minStockAlert),
+    unitCost: Number(created.unitCost),
+  };
+};
+
+export const updateIngredient = async (
+  id: number,
+  payload: IngredientRequest
+): Promise<IngredientDTO> => {
+  const updated = await apiFetch<IngredientDTO>(`/v1/ingredients/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+  return {
+    ...updated,
+    currentStock: Number(updated.currentStock),
+    minStockAlert: Number(updated.minStockAlert),
+    unitCost: Number(updated.unitCost),
+  };
+};
+
+export const registerIngredientStockMovement = async (
+  ingredientId: number,
+  payload: StockMovementRequest
+): Promise<StockMovementDTO> => {
+  const saved = await apiFetch<StockMovementDTO>(
+    `/v1/ingredients/${ingredientId}/stock-movements`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }
+  );
+  return {
+    ...saved,
+    quantityDelta: Number(saved.quantityDelta),
+  };
+};
+
+export const fetchIngredientStockMovements = async (
+  ingredientId: number
+): Promise<StockMovementDTO[]> => {
+  const rows = await apiFetch<StockMovementDTO[]>(
+    `/v1/ingredients/${ingredientId}/stock-movements`
+  );
+  return rows.map((m) => ({
+    ...m,
+    quantityDelta: Number(m.quantityDelta),
+  }));
+};
+
+export const fetchAdminMenuVariants = async (): Promise<AdminMenuVariantRow[]> => {
+  const items = await apiFetch<ApiMenuItemAdminDTO[]>('/v1/menu-items?onlyActive=false');
+  const rows: AdminMenuVariantRow[] = [];
+
+  items.forEach((item) => {
+    item.variants.forEach((variant) => {
+      rows.push({
+        variantId: variant.id,
+        menuItemId: item.id,
+        categoryId: item.categoryId,
+        categoryName: item.categoryName,
+        productName: item.name,
+        variantLabel: variant.label,
+        price: Number(variant.price),
+        displayOrder: variant.displayOrder,
+        isVeggie: item.isVeggie,
+        isCombo: item.isCombo,
+        active: item.active && variant.active,
+      });
+    });
+  });
+
+  return rows;
+};
+
+export const updateMenuVariantPrice = async (
+  variantId: number,
+  payload: UpdateVariantPriceRequest
+): Promise<void> => {
+  await apiFetch(`/v1/variants/${variantId}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+};

@@ -27,6 +27,11 @@ export const CajaProvider = ({ children }: { children: ReactNode }) => {
 
   useEffect(() => {
     const verificarEstadoCaja = async () => {
+      if (!localStorage.getItem('token')) {
+        setCajaActual(null);
+        setCargando(false);
+        return;
+      }
       try {
         // Magia del JWT: No hace falta pasarle ?usuarioId=1, el backend lo sabe solo.
         const caja = await apiFetch<SesionCaja>('/cajas/actual');

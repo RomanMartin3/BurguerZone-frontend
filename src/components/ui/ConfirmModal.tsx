@@ -1,5 +1,5 @@
+import { useEffect } from 'react';
 import { AlertTriangle, X } from 'lucide-react';
-import { Button } from './Button';
 
 interface ConfirmModalProps {
   isOpen: boolean;
@@ -10,37 +10,78 @@ interface ConfirmModalProps {
   textoConfirmar?: string;
 }
 
-export const ConfirmModal = ({ isOpen, onClose, onConfirm, titulo, mensaje, textoConfirmar = "Confirmar" }: ConfirmModalProps) => {
+export const ConfirmModal = ({
+  isOpen,
+  onClose,
+  onConfirm,
+  titulo,
+  mensaje,
+  textoConfirmar = 'Confirmar',
+}: ConfirmModalProps) => {
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center">
-      <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm transition-opacity" onClick={onClose}></div>
-      
-      <div className="bg-white rounded-2xl shadow-2xl z-10 w-full max-w-sm overflow-hidden flex flex-col animate-in zoom-in-95 duration-200 border border-slate-100">
-        
-        <div className="p-6 pb-0 flex items-start gap-4">
-          <div className="w-12 h-12 rounded-full bg-red-100 flex items-center justify-center shrink-0 border border-red-200">
-            <AlertTriangle className="text-red-600" size={24} strokeWidth={2.5} />
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-surface-base/80 p-4">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="confirm-modal-title"
+        className="bg-surface-card border border-brand-danger w-full max-w-md flex flex-col"
+      >
+        <div className="p-4 flex items-start justify-between gap-3 border-b border-surface-line">
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="text-brand-danger shrink-0 mt-0.5" size={22} />
+            <div>
+              <h2
+                id="confirm-modal-title"
+                className="font-condensed font-bold text-2xl text-ink-primary leading-tight"
+              >
+                {titulo}
+              </h2>
+              <p className="text-base text-ink-secondary mt-2 leading-snug">{mensaje}</p>
+            </div>
           </div>
-          <div className="pt-1">
-            <h2 className="text-lg font-black text-slate-900 tracking-tight leading-none">{titulo}</h2>
-            <p className="text-sm font-medium text-slate-500 mt-2 leading-relaxed">{mensaje}</p>
-          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 border border-surface-line text-ink-secondary hover:text-ink-primary"
+            aria-label="Cerrar confirmación"
+          >
+            <X size={18} />
+          </button>
         </div>
 
-        <div className="p-6 pt-6 flex gap-3 w-full">
-          <Button onClick={onClose} variant="secondary" className="flex-1 h-12 text-sm font-bold bg-slate-100 hover:bg-slate-200 text-slate-700">
-            Cancelar
-          </Button>
-          <Button onClick={() => { onConfirm(); onClose(); }} className="flex-1 h-12 text-sm font-bold bg-red-600 hover:bg-red-700 text-white shadow-md shadow-red-500/20 active:scale-95 transition-all">
+        <div className="p-4 flex gap-3">
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex-1 py-3 px-4 border border-surface-line bg-surface-base text-ink-primary font-bold text-base hover:border-ink-secondary"
+          >
+            Cancelar <span className="text-ink-secondary text-sm">[Esc]</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              onConfirm();
+              onClose();
+            }}
+            className="flex-1 py-3 px-4 bg-brand-danger text-ink-primary font-bold text-base hover:opacity-90"
+          >
             {textoConfirmar}
-          </Button>
+          </button>
         </div>
-
-        <button onClick={onClose} className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 transition-colors">
-          <X size={20} />
-        </button>
       </div>
     </div>
   );
