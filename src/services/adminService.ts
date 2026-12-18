@@ -1,8 +1,11 @@
 import { apiFetch } from './api';
 import type {
   AdminMenuVariantRow,
+  ComboItemDTO,
   IngredientDTO,
   IngredientRequest,
+  RecipeItemDTO,
+  RecipeItemRequest,
   StockMovementDTO,
   StockMovementRequest,
   UpdateVariantPriceRequest,
@@ -24,6 +27,8 @@ interface ApiMenuItemAdminDTO {
     price: number;
     displayOrder: number;
     active: boolean;
+    recipeItems?: RecipeItemDTO[];
+    comboItems?: ComboItemDTO[];
   }[];
 }
 
@@ -115,6 +120,11 @@ export const fetchAdminMenuVariants = async (): Promise<AdminMenuVariantRow[]> =
         isVeggie: item.isVeggie,
         isCombo: item.isCombo,
         active: item.active && variant.active,
+        recipeItems: (variant.recipeItems ?? []).map((r) => ({
+          ...r,
+          quantityRequired: Number(r.quantityRequired),
+        })),
+        comboItems: variant.comboItems ?? [],
       });
     });
   });
@@ -130,4 +140,18 @@ export const updateMenuVariantPrice = async (
     method: 'PUT',
     body: JSON.stringify(payload),
   });
+};
+
+export const replaceVariantRecipe = async (
+  variantId: number,
+  items: RecipeItemRequest[]
+): Promise<RecipeItemDTO[]> => {
+  const saved = await apiFetch<RecipeItemDTO[]>(`/v1/variants/${variantId}/recipe`, {
+    method: 'PUT',
+    body: JSON.stringify(items),
+  });
+  return saved.map((r) => ({
+    ...r,
+    quantityRequired: Number(r.quantityRequired),
+  }));
 };

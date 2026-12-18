@@ -10,6 +10,8 @@ import {
   Printer,
   ClipboardList,
   ShoppingBag,
+  DollarSign,
+  ArrowLeftRight,
 } from 'lucide-react';
 import { useCaja } from '../context/CajaContext';
 import {
@@ -49,9 +51,6 @@ const SENT_ORDERS_STORAGE_KEY = 'burguerzone_pos_sent_orders_v1';
 
 const PAYMENT_METHODS: OrderPaymentMethod[] = [
   'EFECTIVO',
-  'MERCADO_PAGO',
-  'DEBITO',
-  'CREDITO',
   'TRANSFERENCIA',
 ];
 
@@ -1263,21 +1262,32 @@ const PuntoDeVenta = () => {
                   <span className="block text-sm font-semibold text-ink-secondary uppercase mb-1.5">
                     Medio de pago (prepago)
                   </span>
-                  <div className="grid grid-cols-3 gap-1.5">
+                  <div className="grid grid-cols-2 gap-2">
                     {PAYMENT_METHODS.map((method) => {
                       const active = paymentMethod === method;
+                      const isCash = method === 'EFECTIVO';
+                      const colorClasses = isCash
+                        ? active
+                          ? 'border-payment-cash bg-payment-cash text-surface-base'
+                          : 'border-payment-cash/60 bg-surface-card text-payment-cash hover:bg-payment-cash/15'
+                        : active
+                        ? 'border-payment-transfer bg-payment-transfer text-surface-base'
+                        : 'border-payment-transfer/60 bg-surface-card text-payment-transfer hover:bg-payment-transfer/15';
+
                       return (
                         <button
                           key={method}
                           type="button"
                           onClick={() => setPaymentMethod(method)}
-                          className={`py-2 px-2 border text-sm font-bold text-center ${
-                            active
-                              ? 'border-brand-cyan bg-brand-cyan/15 text-brand-cyan'
-                              : 'border-surface-line bg-surface-card text-ink-primary hover:border-ink-secondary'
-                          }`}
+                          aria-pressed={active}
+                          className={`py-2.5 px-3 border-2 text-base font-bold flex items-center justify-center gap-2 ${colorClasses}`}
                         >
-                          {PAYMENT_METHOD_LABELS[method]}
+                          {isCash ? (
+                            <DollarSign size={18} strokeWidth={2.5} />
+                          ) : (
+                            <ArrowLeftRight size={18} strokeWidth={2.5} />
+                          )}
+                          <span>{PAYMENT_METHOD_LABELS[method]}</span>
                         </button>
                       );
                     })}

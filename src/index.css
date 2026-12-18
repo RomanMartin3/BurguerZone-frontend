@@ -1,6 +1,29 @@
 @import "tailwindcss";
 @config "../tailwind.config.js";
 
+:root {
+  --bz-surface-base: #000000;
+  --bz-surface-card: #161616;
+  --bz-surface-line: #2C2C2C;
+  --bz-ink-primary: #FFFFFF;
+  --bz-ink-secondary: #B5B5B5;
+  --bz-brand-orange: #F8A020;
+  --bz-brand-cyan: #58E8E8;
+  --bz-brand-veggie: #78D858;
+  --bz-brand-warning: #FACC15;
+  --bz-brand-danger: #F83828;
+  --bz-payment-cash: #0BF423;
+  --bz-payment-transfer: #009EE3;
+  --bz-chart-1: #F8A020;
+  --bz-chart-2: #58E8E8;
+  --bz-chart-3: #78D858;
+  --bz-chart-4: #009EE3;
+  --bz-chart-5: #FACC15;
+  --bz-chart-6: #F83828;
+  --bz-chart-7: #C084FC;
+  --bz-chart-8: #F472B6;
+}
+
 @layer base {
   html,
   body,

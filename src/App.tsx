@@ -5,6 +5,7 @@ import { MainLayout } from './components/layout/MainLayout';
 
 // Páginas
 import { Login } from './pages/Login';
+import Dashboard from './pages/Dashboard';
 import PuntoDeVenta from './pages/PuntoDeVenta';
 import PedidosDelDia from './pages/PedidosDelDia';
 import Administracion from './pages/Administracion';
@@ -35,6 +36,7 @@ function App() {
             <Route element={<MainLayout />}>
               <Route path="/" element={<PuntoDeVenta />} />
               <Route path="/pos" element={<PuntoDeVenta />} />
+              <Route path="/dashboard" element={<Dashboard />} />
               <Route path="/pedidos" element={<PedidosDelDia />} />
               <Route path="/admin" element={<Administracion />} />
               <Route path="/caja" element={<GestionCaja />} />

@@ -9,6 +9,7 @@ import type {
   MenuProduct,
   ModifierOption,
   OrderItemSnapshot,
+  OrderPaymentMethod,
   OrderStatus,
   RequiredChoiceRule,
   SentOrder,
@@ -684,12 +685,33 @@ export const fetchMenuCatalog = async (): Promise<MenuCatalogResponse> => {
   return mapApiCatalog(response);
 };
 
+export interface OrderHistoryFilters {
+  sesionCajaId?: number | null;
+  status?: OrderStatus | null;
+  paymentMethod?: OrderPaymentMethod | null;
+  from?: string | null;
+  to?: string | null;
+}
+
 export const fetchOrders = async (sesionCajaId?: number | null): Promise<SentOrder[] | null> => {
+  return fetchOrdersHistory({ sesionCajaId });
+};
+
+export const fetchOrdersHistory = async (
+  filters: OrderHistoryFilters = {}
+): Promise<SentOrder[] | null> => {
   if (!localStorage.getItem('token')) {
     return null;
   }
 
-  const query = sesionCajaId ? `?sesionCajaId=${sesionCajaId}` : '';
+  const params = new URLSearchParams();
+  if (filters.sesionCajaId) params.set('sesionCajaId', String(filters.sesionCajaId));
+  if (filters.status) params.set('status', filters.status);
+  if (filters.paymentMethod) params.set('paymentMethod', filters.paymentMethod);
+  if (filters.from) params.set('from', filters.from);
+  if (filters.to) params.set('to', filters.to);
+
+  const query = params.toString() ? `?${params.toString()}` : '';
   const response = await apiFetch<ApiOrderResponseDTO[]>(`/v1/orders${query}`);
   return response.map(mapApiOrder);
 };

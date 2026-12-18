@@ -1,4 +1,5 @@
-import type { KitchenPrintPayload, TicketBannerType } from '../types/pos';
+import type { KitchenPrintPayload, SentOrder, TicketBannerType } from '../types/pos';
+import { formatPrice, PAYMENT_METHOD_LABELS } from './formatters';
 
 const escapeHtml = (text: string): string =>
   text
@@ -157,8 +158,153 @@ export const printKitchenTicket80mm = (
   payload: KitchenPrintPayload,
   overrideBanner?: TicketBannerType
 ): ThermalPrintResult => {
+  return printHtmlInHiddenFrame(
+    buildThermalTicketHtml(payload, overrideBanner),
+    `No se imprimió la comanda ${payload.orderNumber}`
+  );
+};
+
+export const buildCustomerReceiptHtml = (order: SentOrder): string => {
+  const fechaHora = new Date(order.createdAt).toLocaleString('es-AR', {
+    dateStyle: 'short',
+    timeStyle: 'short',
+  });
+
+  const cancelledBanner =
+    order.status === 'ANULADO'
+      ? '<div class="banner">*** ANULADO ***</div>'
+      : '';
+
+  const customerBlock = order.customerName
+    ? `<div>Cliente: <strong>${escapeHtml(order.customerName)}</strong></div>`
+    : '';
+
+  const itemsHtml = order.items
+    .map((item) => {
+      const modsHtml =
+        item.modifiers.length > 0
+          ? `<ul class="mods">${item.modifiers
+              .map((m) => {
+                const extra =
+                  m.extraPriceSnapshot > 0
+                    ? ` (+${escapeHtml(formatPrice(m.extraPriceSnapshot))})`
+                    : '';
+                return `<li>${escapeHtml(m.modifierNameSnapshot)}${extra}</li>`;
+              })
+              .join('')}</ul>`
+          : '';
+      return `
+        <div class="item">
+          <div class="item-row">
+            <span class="item-name">${item.quantity}x ${escapeHtml(item.itemNameSnapshot)}</span>
+            <span class="item-price">${escapeHtml(formatPrice(item.lineTotal))}</span>
+          </div>
+          ${modsHtml}
+        </div>
+      `;
+    })
+    .join('');
+
+  return `<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Comprobante #${order.orderNumber}</title>
+    <style>
+      @page { size: 80mm auto; margin: 2mm; }
+      * { box-sizing: border-box; }
+      body {
+        width: 76mm;
+        margin: 0;
+        padding: 2mm 1mm;
+        background: #ffffff;
+        color: #000000;
+        font-family: "Courier New", Courier, monospace;
+        font-size: 13px;
+        line-height: 1.3;
+      }
+      .banner {
+        text-align: center;
+        font-size: 18px;
+        font-weight: 700;
+        border: 2px solid #000000;
+        padding: 4px;
+        margin-bottom: 8px;
+      }
+      .title {
+        text-align: center;
+        border-bottom: 2px solid #000000;
+        padding-bottom: 6px;
+        margin-bottom: 8px;
+      }
+      .brand { font-size: 20px; font-weight: 700; letter-spacing: 1px; }
+      .turn { font-size: 26px; font-weight: 700; margin-top: 2px; }
+      .meta {
+        border-bottom: 1px dashed #000000;
+        padding-bottom: 6px;
+        margin-bottom: 8px;
+      }
+      .item { margin-bottom: 8px; }
+      .item-row { display: flex; justify-content: space-between; gap: 6px; font-weight: 700; }
+      .item-price { white-space: nowrap; }
+      .mods { list-style: none; margin: 2px 0 0 0; padding-left: 14px; font-size: 12px; }
+      .total-block {
+        border-top: 2px solid #000000;
+        padding-top: 6px;
+        margin-top: 8px;
+      }
+      .total-row {
+        display: flex;
+        justify-content: space-between;
+        font-size: 18px;
+        font-weight: 700;
+      }
+      .pay-row {
+        display: flex;
+        justify-content: space-between;
+        font-size: 13px;
+        margin-top: 4px;
+      }
+    </style>
+  </head>
+  <body>
+    ${cancelledBanner}
+    <div class="title">
+      <div class="brand">BURGUER ZONE</div>
+      <div class="turn">RETIRO #${order.orderNumber}</div>
+    </div>
+    <div class="meta">
+      <div>Fecha: ${escapeHtml(fechaHora)}</div>
+      <div>Modalidad: TAKE AWAY</div>
+      ${customerBlock}
+    </div>
+    <div class="items">${itemsHtml}</div>
+    <div class="total-block">
+      <div class="total-row">
+        <span>TOTAL</span>
+        <span>${escapeHtml(formatPrice(order.totalAmount))}</span>
+      </div>
+      <div class="pay-row">
+        <span>Medio de pago</span>
+        <span>${escapeHtml(PAYMENT_METHOD_LABELS[order.paymentMethod])}</span>
+      </div>
+    </div>
+  </body>
+</html>`;
+};
+
+export const printCustomerReceipt80mm = (order: SentOrder): ThermalPrintResult => {
+  return printHtmlInHiddenFrame(
+    buildCustomerReceiptHtml(order),
+    `No se imprimió el comprobante del pedido ${order.orderNumber}`
+  );
+};
+
+const printHtmlInHiddenFrame = (
+  html: string,
+  fallbackError: string
+): ThermalPrintResult => {
   try {
-    const html = buildThermalTicketHtml(payload, overrideBanner);
     const iframe = document.createElement('iframe');
     iframe.style.position = 'fixed';
     iframe.style.right = '0';
@@ -174,10 +320,7 @@ export const printKitchenTicket80mm = (
 
     if (!frameWindow || !frameDoc) {
       document.body.removeChild(iframe);
-      return {
-        printed: false,
-        errorMessage: `No se imprimió la comanda ${payload.orderNumber}`,
-      };
+      return { printed: false, errorMessage: fallbackError };
     }
 
     frameDoc.open();
@@ -195,9 +338,6 @@ export const printKitchenTicket80mm = (
 
     return { printed: true };
   } catch {
-    return {
-      printed: false,
-      errorMessage: `No se imprimió la comanda ${payload.orderNumber}`,
-    };
+    return { printed: false, errorMessage: fallbackError };
   }
 };

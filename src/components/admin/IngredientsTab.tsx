@@ -57,6 +57,7 @@ export const IngredientsTab = () => {
   const [formInitialStock, setFormInitialStock] = useState<string>('0');
   const [formMinStock, setFormMinStock] = useState<string>('0');
   const [formUnitCost, setFormUnitCost] = useState<string>('0');
+  const [formActive, setFormActive] = useState<boolean>(true);
   const [formError, setFormError] = useState<string | null>(null);
   const [savingForm, setSavingForm] = useState<boolean>(false);
 
@@ -151,6 +152,7 @@ export const IngredientsTab = () => {
     setFormInitialStock('0');
     setFormMinStock('0');
     setFormUnitCost('0');
+    setFormActive(true);
     setFormError(null);
     setIsFormOpen(true);
   };
@@ -162,6 +164,7 @@ export const IngredientsTab = () => {
     setFormInitialStock(String(item.currentStock));
     setFormMinStock(String(item.minStockAlert));
     setFormUnitCost(String(item.unitCost));
+    setFormActive(item.active);
     setFormError(null);
     setIsFormOpen(true);
   };
@@ -191,7 +194,7 @@ export const IngredientsTab = () => {
           unitOfMeasure: formUnit,
           minStockAlert: minAlert,
           unitCost,
-          active: editingIngredient.active,
+          active: formActive,
         });
       } else {
         if (Number.isNaN(initialStock) || initialStock < 0) {
@@ -612,6 +615,25 @@ export const IngredientsTab = () => {
                 </div>
               </div>
 
+              {editingIngredient && (
+                <div className="flex items-center justify-between p-3 bg-surface-base border border-surface-line">
+                  <span className="text-sm font-bold uppercase text-ink-secondary">
+                    Estado del insumo
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setFormActive((prev) => !prev)}
+                    className={`px-3 py-1.5 border text-sm font-bold uppercase ${
+                      formActive
+                        ? 'border-brand-veggie text-brand-veggie'
+                        : 'border-brand-danger text-brand-danger'
+                    }`}
+                  >
+                    {formActive ? 'Activo' : 'Inactivo'}
+                  </button>
+                </div>
+              )}
+
               <div className="pt-2 border-t border-surface-line flex justify-end gap-2">
                 <button
                   type="button"
@@ -725,6 +747,25 @@ export const IngredientsTab = () => {
                   className="w-full px-3 py-2 bg-surface-base border border-surface-line text-ink-primary text-base focus:outline-none focus:border-brand-cyan"
                 />
               </div>
+
+              {editingIngredient && (
+                <div className="flex items-center justify-between p-3 bg-surface-base border border-surface-line">
+                  <span className="text-sm font-bold uppercase text-ink-secondary">
+                    Estado del insumo
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setFormActive((prev) => !prev)}
+                    className={`px-3 py-1.5 border text-sm font-bold uppercase ${
+                      formActive
+                        ? 'border-brand-veggie text-brand-veggie'
+                        : 'border-brand-danger text-brand-danger'
+                    }`}
+                  >
+                    {formActive ? 'Activo' : 'Inactivo'}
+                  </button>
+                </div>
+              )}
 
               <div className="pt-2 border-t border-surface-line flex justify-end gap-2">
                 <button

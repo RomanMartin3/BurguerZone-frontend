@@ -20,7 +20,12 @@ export default {
           orange: '#F8A020',
           cyan: '#58E8E8',
           veggie: '#78D858',
+          warning: '#FACC15',
           danger: '#F83828',
+        },
+        payment: {
+          cash: '#0BF423',
+          transfer: '#009EE3',
         },
       },
       fontFamily: {

@@ -1,6 +1,7 @@
 import { NavLink, useNavigate } from 'react-router-dom';
 import {
   ShoppingBag,
+  BarChart3,
   ClipboardList,
   SlidersHorizontal,
   Wallet,
@@ -22,10 +23,11 @@ export const Sidebar = ({ isOpen, setIsOpen }: SidebarProps) => {
 
   const menuItems = [
     { title: 'Caja [F2]', path: '/', icon: <ShoppingBag size={18} /> },
+    { title: 'Dashboard', path: '/dashboard', icon: <BarChart3 size={18} /> },
     { title: 'Pedidos del día', path: '/pedidos', icon: <ClipboardList size={18} /> },
     { title: 'Administración', path: '/admin', icon: <SlidersHorizontal size={18} /> },
     { title: 'Control de Caja', path: '/caja', icon: <Wallet size={18} /> },
-    { title: 'Historial de Ventas', path: '/historial', icon: <Receipt size={18} /> },
+    { title: 'Historial de Pedidos', path: '/historial', icon: <Receipt size={18} /> },
     { title: 'Promociones', path: '/promociones', icon: <Gift size={18} /> },
     { title: 'Clientes', path: '/clientes', icon: <Users size={18} /> },
   ];

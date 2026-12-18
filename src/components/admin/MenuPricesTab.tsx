@@ -1,17 +1,36 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Search, ArrowUpDown, Edit3, RefreshCw, X, ArrowRight } from 'lucide-react';
+import {
+  Search,
+  ArrowUpDown,
+  Edit3,
+  RefreshCw,
+  X,
+  ArrowRight,
+  ListChecks,
+  Plus,
+  Trash2,
+} from 'lucide-react';
 import {
   fetchAdminMenuVariants,
+  fetchIngredients,
+  replaceVariantRecipe,
   updateMenuVariantPrice,
 } from '../../services/adminService';
-import type { AdminMenuVariantRow } from '../../types/admin';
+import type { AdminMenuVariantRow, IngredientDTO } from '../../types/admin';
+import { UNIT_SHORT_LABELS } from '../../types/admin';
 import { formatPrice } from '../../utils/formatters';
 
-type SortField = 'categoryName' | 'productName' | 'variantLabel' | 'price' | 'active';
+type SortField = 'categoryName' | 'productName' | 'variantLabel' | 'price' | 'recipeCount' | 'active';
 type SortDir = 'asc' | 'desc';
+
+interface RecipeDraftRow {
+  ingredientId: number;
+  quantityRequired: string;
+}
 
 export const MenuPricesTab = () => {
   const [rows, setRows] = useState<AdminMenuVariantRow[]>([]);
+  const [ingredients, setIngredients] = useState<IngredientDTO[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -26,12 +45,24 @@ export const MenuPricesTab = () => {
   const [priceError, setPriceError] = useState<string | null>(null);
   const [savingPrice, setSavingPrice] = useState<boolean>(false);
 
+  // Modal de receta / escandallo por variante
+  const [recipeRow, setRecipeRow] = useState<AdminMenuVariantRow | null>(null);
+  const [recipeDraft, setRecipeDraft] = useState<RecipeDraftRow[]>([]);
+  const [newIngredientId, setNewIngredientId] = useState<string>('');
+  const [newIngredientQty, setNewIngredientQty] = useState<string>('1');
+  const [recipeError, setRecipeError] = useState<string | null>(null);
+  const [savingRecipe, setSavingRecipe] = useState<boolean>(false);
+
   const loadVariants = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const data = await fetchAdminMenuVariants();
-      setRows(data);
+      const [variantsData, ingredientsData] = await Promise.all([
+        fetchAdminMenuVariants(),
+        fetchIngredients(true),
+      ]);
+      setRows(variantsData);
+      setIngredients(ingredientsData);
     } catch (err) {
       setError(
         err instanceof Error
@@ -47,10 +78,15 @@ export const MenuPricesTab = () => {
     void loadVariants();
   }, [loadVariants]);
 
-  const categories = useMemo(() => {
-    const unique = Array.from(new Set(rows.map((r) => r.categoryName)));
-    return unique;
-  }, [rows]);
+  const ingredientById = useMemo(
+    () => new Map<number, IngredientDTO>(ingredients.map((i) => [i.id, i])),
+    [ingredients]
+  );
+
+  const categories = useMemo(
+    () => Array.from(new Set(rows.map((r) => r.categoryName))),
+    [rows]
+  );
 
   const toggleSort = (field: SortField) => {
     if (sortField === field) {
@@ -93,6 +129,9 @@ export const MenuPricesTab = () => {
           break;
         case 'price':
           cmp = a.price - b.price;
+          break;
+        case 'recipeCount':
+          cmp = a.recipeItems.length - b.recipeItems.length;
           break;
         case 'active':
           cmp = Number(b.active) - Number(a.active);
@@ -144,6 +183,74 @@ export const MenuPricesTab = () => {
       );
     } finally {
       setSavingPrice(false);
+    }
+  };
+
+  const openRecipeDialog = (row: AdminMenuVariantRow) => {
+    setRecipeRow(row);
+    setRecipeDraft(
+      row.recipeItems.map((item) => ({
+        ingredientId: item.ingredientId,
+        quantityRequired: String(item.quantityRequired),
+      }))
+    );
+    setNewIngredientId('');
+    setNewIngredientQty('1');
+    setRecipeError(null);
+  };
+
+  const availableIngredientsForRecipe = useMemo(() => {
+    const used = new Set(recipeDraft.map((d) => d.ingredientId));
+    return ingredients.filter((i) => !used.has(i.id));
+  }, [ingredients, recipeDraft]);
+
+  const handleAddRecipeIngredient = () => {
+    setRecipeError(null);
+    const ingId = Number(newIngredientId);
+    const qty = Number(newIngredientQty);
+    if (!ingId) {
+      setRecipeError('Seleccioná un insumo para agregar a la receta.');
+      return;
+    }
+    if (Number.isNaN(qty) || qty <= 0) {
+      setRecipeError('La cantidad requerida debe ser mayor a 0.');
+      return;
+    }
+    setRecipeDraft((prev) => [...prev, { ingredientId: ingId, quantityRequired: String(qty) }]);
+    setNewIngredientId('');
+    setNewIngredientQty('1');
+  };
+
+  const handleSaveRecipe = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!recipeRow) return;
+    setRecipeError(null);
+
+    const payload: { ingredientId: number; quantityRequired: number }[] = [];
+    for (const draft of recipeDraft) {
+      const qty = Number(draft.quantityRequired);
+      if (Number.isNaN(qty) || qty <= 0) {
+        setRecipeError('Todas las cantidades de la receta deben ser mayores a 0.');
+        return;
+      }
+      payload.push({ ingredientId: draft.ingredientId, quantityRequired: qty });
+    }
+
+    setSavingRecipe(true);
+    try {
+      const saved = await replaceVariantRecipe(recipeRow.variantId, payload);
+      setRows((prev) =>
+        prev.map((r) =>
+          r.variantId === recipeRow.variantId ? { ...r, recipeItems: saved } : r
+        )
+      );
+      setRecipeRow(null);
+    } catch (err) {
+      setRecipeError(
+        err instanceof Error ? err.message : 'No se pudo guardar la receta.'
+      );
+    } finally {
+      setSavingRecipe(false);
     }
   };
 
@@ -205,7 +312,7 @@ export const MenuPricesTab = () => {
         </span>
       </div>
 
-      {/* Tabla de precios */}
+      {/* Tabla de precios y recetas */}
       <div className="flex-1 overflow-auto border border-surface-line bg-surface-card">
         {loading ? (
           <div className="h-full flex items-center justify-center p-8 text-ink-secondary text-base">
@@ -230,7 +337,7 @@ export const MenuPricesTab = () => {
           <table className="w-full border-collapse">
             <thead className="sticky top-0 z-10 bg-surface-base border-b border-surface-line">
               <tr className="text-sm uppercase tracking-wider text-ink-secondary">
-                <th className="py-3 px-4 text-left w-48">
+                <th className="py-3 px-4 text-left w-44">
                   <button
                     type="button"
                     onClick={() => toggleSort('categoryName')}
@@ -250,7 +357,7 @@ export const MenuPricesTab = () => {
                     <ArrowUpDown size={14} />
                   </button>
                 </th>
-                <th className="py-3 px-4 text-left w-36">
+                <th className="py-3 px-4 text-left w-32">
                   <button
                     type="button"
                     onClick={() => toggleSort('variantLabel')}
@@ -260,7 +367,17 @@ export const MenuPricesTab = () => {
                     <ArrowUpDown size={14} />
                   </button>
                 </th>
-                <th className="py-3 px-4 text-right w-40">
+                <th className="py-3 px-4 text-right w-36">
+                  <button
+                    type="button"
+                    onClick={() => toggleSort('recipeCount')}
+                    className="font-bold inline-flex items-center gap-1 ml-auto hover:text-ink-primary"
+                  >
+                    <span>Insumos</span>
+                    <ArrowUpDown size={14} />
+                  </button>
+                </th>
+                <th className="py-3 px-4 text-right w-36">
                   <button
                     type="button"
                     onClick={() => toggleSort('price')}
@@ -270,7 +387,7 @@ export const MenuPricesTab = () => {
                     <ArrowUpDown size={14} />
                   </button>
                 </th>
-                <th className="py-3 px-4 text-left w-32">
+                <th className="py-3 px-4 text-left w-28">
                   <button
                     type="button"
                     onClick={() => toggleSort('active')}
@@ -280,7 +397,7 @@ export const MenuPricesTab = () => {
                     <ArrowUpDown size={14} />
                   </button>
                 </th>
-                <th className="py-3 px-4 text-right w-44">Acción</th>
+                <th className="py-3 px-4 text-right w-64">Acciones</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-surface-line">
@@ -309,6 +426,11 @@ export const MenuPricesTab = () => {
                   <td className="py-3 px-4 text-base font-bold text-ink-primary">
                     {row.variantLabel}
                   </td>
+                  <td className="py-3 px-4 text-right text-sm tabular-nums text-ink-secondary font-semibold">
+                    {row.isCombo && row.comboItems.length > 0
+                      ? `Combo (${row.comboItems.length})`
+                      : `${row.recipeItems.length}`}
+                  </td>
                   <td className="py-3 px-4 text-right font-condensed font-bold text-2xl tabular-nums text-ink-primary">
                     {formatPrice(row.price)}
                   </td>
@@ -323,15 +445,25 @@ export const MenuPricesTab = () => {
                       </span>
                     )}
                   </td>
-                  <td className="py-3 px-4 text-right">
-                    <button
-                      type="button"
-                      onClick={() => openPriceDialog(row)}
-                      className="px-3 py-1.5 border border-brand-cyan text-brand-cyan text-sm font-bold inline-flex items-center gap-1.5 hover:bg-brand-cyan/15"
-                    >
-                      <Edit3 size={14} />
-                      <span>Cambiar precio</span>
-                    </button>
+                  <td className="py-3 px-4">
+                    <div className="flex justify-end gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => openRecipeDialog(row)}
+                        className="px-2.5 py-1.5 border border-surface-line bg-surface-base text-ink-primary text-sm font-semibold inline-flex items-center gap-1 hover:border-brand-cyan hover:text-brand-cyan"
+                      >
+                        <ListChecks size={14} />
+                        <span>Receta</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openPriceDialog(row)}
+                        className="px-2.5 py-1.5 border border-brand-cyan text-brand-cyan text-sm font-bold inline-flex items-center gap-1 hover:bg-brand-cyan/15"
+                      >
+                        <Edit3 size={14} />
+                        <span>Cambiar precio</span>
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -450,6 +582,192 @@ export const MenuPricesTab = () => {
                   className="px-5 py-2.5 bg-brand-orange text-surface-base font-bold text-base hover:opacity-90 disabled:opacity-50"
                 >
                   {savingPrice ? 'Guardando...' : 'Guardar nuevo precio'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de Receta / Escandallo por Variante */}
+      {recipeRow && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-surface-base/80 p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="w-full max-w-xl bg-surface-card border border-surface-line flex flex-col max-h-[88vh]"
+          >
+            <div className="p-4 border-b border-surface-line flex items-center justify-between shrink-0">
+              <div>
+                <h2 className="font-condensed font-bold text-2xl uppercase text-ink-primary">
+                  Receta / Insumos
+                </h2>
+                <p className="text-base text-ink-secondary">
+                  {recipeRow.productName}
+                  {recipeRow.isVeggie ? ' VEGGIE' : ''} · {recipeRow.variantLabel}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRecipeRow(null)}
+                className="p-1.5 border border-surface-line text-ink-secondary hover:text-ink-primary"
+                aria-label="Cerrar"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <form
+              onSubmit={(e) => void handleSaveRecipe(e)}
+              className="flex-1 flex flex-col overflow-hidden"
+            >
+              <div className="p-4 space-y-4 overflow-y-auto flex-1">
+                {recipeError && (
+                  <div
+                    role="alert"
+                    className="p-3 border border-brand-danger bg-surface-base text-brand-danger text-sm font-bold"
+                  >
+                    {recipeError}
+                  </div>
+                )}
+
+                {recipeRow.isCombo && recipeRow.comboItems.length > 0 && (
+                  <div className="p-3 bg-surface-base border border-brand-cyan">
+                    <span className="block text-sm font-bold uppercase text-brand-cyan mb-2">
+                      Componentes del combo (descuento automático)
+                    </span>
+                    <ul className="space-y-1 text-base text-ink-primary">
+                      {recipeRow.comboItems.map((c) => (
+                        <li key={c.id} className="font-semibold">
+                          {c.quantity}x {c.componentProductName} ({c.componentVariantLabel})
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {/* Lista editable de insumos directos */}
+                <div>
+                  <span className="block text-sm font-bold uppercase text-ink-secondary mb-2">
+                    Insumos descontados por unidad vendida
+                  </span>
+                  {recipeDraft.length === 0 ? (
+                    <p className="text-sm text-ink-secondary p-3 border border-surface-line bg-surface-base">
+                      {recipeRow.isCombo
+                        ? 'Sin insumos extra directos (descuenta los insumos de sus componentes).'
+                        : 'Sin insumos asignados todavía.'}
+                    </p>
+                  ) : (
+                    <div className="border border-surface-line divide-y divide-surface-line bg-surface-base">
+                      {recipeDraft.map((item) => {
+                        const ing = ingredientById.get(item.ingredientId);
+                        const fallback = recipeRow.recipeItems.find(
+                          (r) => r.ingredientId === item.ingredientId
+                        );
+                        const name = ing?.name ?? fallback?.ingredientName ?? `Insumo #${item.ingredientId}`;
+                        const unit = ing?.unitOfMeasure ?? fallback?.unitOfMeasure ?? 'UNIT';
+
+                        return (
+                          <div
+                            key={item.ingredientId}
+                            className="p-2.5 flex items-center justify-between gap-3"
+                          >
+                            <span className="text-base font-semibold text-ink-primary flex-1">
+                              {name}
+                            </span>
+                            <div className="flex items-center gap-2">
+                              <input
+                                type="number"
+                                step="0.001"
+                                min="0.001"
+                                value={item.quantityRequired}
+                                onChange={(e) =>
+                                  setRecipeDraft((prev) =>
+                                    prev.map((d) =>
+                                      d.ingredientId === item.ingredientId
+                                        ? { ...d, quantityRequired: e.target.value }
+                                        : d
+                                    )
+                                  )
+                                }
+                                className="w-28 px-2 py-1.5 bg-surface-card border border-surface-line text-ink-primary text-base text-right tabular-nums focus:outline-none focus:border-brand-cyan"
+                              />
+                              <span className="text-sm text-ink-secondary w-8">
+                                {UNIT_SHORT_LABELS[unit]}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setRecipeDraft((prev) =>
+                                    prev.filter((d) => d.ingredientId !== item.ingredientId)
+                                  )
+                                }
+                                className="p-1.5 border border-surface-line text-ink-secondary hover:border-brand-danger hover:text-brand-danger"
+                                aria-label="Quitar insumo de receta"
+                              >
+                                <Trash2 size={15} />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {/* Agregar nuevo insumo a la receta */}
+                <div className="p-3 bg-surface-base border border-surface-line space-y-2">
+                  <span className="block text-sm font-bold uppercase text-ink-secondary">
+                    Agregar insumo a esta variante
+                  </span>
+                  <div className="flex flex-wrap gap-2">
+                    <select
+                      value={newIngredientId}
+                      onChange={(e) => setNewIngredientId(e.target.value)}
+                      className="flex-1 min-w-[200px] px-3 py-2 bg-surface-card border border-surface-line text-ink-primary text-base focus:outline-none focus:border-brand-cyan"
+                    >
+                      <option value="">Seleccionar insumo...</option>
+                      {availableIngredientsForRecipe.map((ing) => (
+                        <option key={ing.id} value={ing.id}>
+                          {ing.name} ({UNIT_SHORT_LABELS[ing.unitOfMeasure]})
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="number"
+                      step="0.001"
+                      min="0.001"
+                      value={newIngredientQty}
+                      onChange={(e) => setNewIngredientQty(e.target.value)}
+                      placeholder="Cant."
+                      className="w-28 px-3 py-2 bg-surface-card border border-surface-line text-ink-primary text-base text-right tabular-nums focus:outline-none focus:border-brand-cyan"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddRecipeIngredient}
+                      className="px-3 py-2 border border-brand-cyan text-brand-cyan font-bold text-sm inline-flex items-center gap-1 hover:bg-brand-cyan/15"
+                    >
+                      <Plus size={15} />
+                      <span>Agregar</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="p-4 border-t border-surface-line flex justify-end gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setRecipeRow(null)}
+                  className="px-4 py-2.5 border border-surface-line bg-surface-base text-ink-primary font-bold text-base"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingRecipe}
+                  className="px-5 py-2.5 bg-brand-orange text-surface-base font-bold text-base hover:opacity-90 disabled:opacity-50"
+                >
+                  {savingRecipe ? 'Guardando...' : 'Guardar receta'}
                 </button>
               </div>
             </form>

@@ -49,11 +49,11 @@ export const MainLayout = () => {
           </button>
 
           {/* Logo chico una sola vez sobre negro */}
-          <Link to="/" className="flex items-center gap-2">
+          <Link to="/" className="flex items-center gap-2.5">
             <img
-              src="/logo-icon.png"
+              src="/burger-zone-logo.png"
               alt="Burguer Zone"
-              className="w-7 h-7 object-contain"
+              className="w-9 h-9 object-contain shrink-0"
             />
             <span className="font-condensed font-bold text-2xl tracking-wide text-ink-primary uppercase">
               BURGUER ZONE

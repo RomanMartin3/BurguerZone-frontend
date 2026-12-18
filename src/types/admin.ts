@@ -47,6 +47,29 @@ export interface StockMovementDTO {
   createdAt: string;
 }
 
+export interface RecipeItemDTO {
+  id: number;
+  variantId: number;
+  ingredientId: number;
+  ingredientName: string;
+  unitOfMeasure: UnitOfMeasure;
+  quantityRequired: number;
+}
+
+export interface RecipeItemRequest {
+  ingredientId: number;
+  quantityRequired: number;
+}
+
+export interface ComboItemDTO {
+  id: number;
+  comboVariantId: number;
+  componentVariantId: number;
+  componentProductName: string;
+  componentVariantLabel: string;
+  quantity: number;
+}
+
 export interface AdminMenuVariantRow {
   variantId: number;
   menuItemId: number;
@@ -59,6 +82,8 @@ export interface AdminMenuVariantRow {
   isVeggie: boolean;
   isCombo: boolean;
   active: boolean;
+  recipeItems: RecipeItemDTO[];
+  comboItems: ComboItemDTO[];
 }
 
 export interface UpdateVariantPriceRequest {
