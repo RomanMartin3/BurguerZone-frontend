@@ -13,12 +13,18 @@ import {
 import {
   fetchAdminMenuVariants,
   fetchIngredients,
+  fetchMenuCategories,
   replaceVariantRecipe,
   updateMenuVariantPrice,
 } from '../../services/adminService';
-import type { AdminMenuVariantRow, IngredientDTO } from '../../types/admin';
+import type {
+  AdminMenuVariantRow,
+  IngredientDTO,
+  MenuCategoryOption,
+} from '../../types/admin';
 import { UNIT_SHORT_LABELS } from '../../types/admin';
 import { formatPrice } from '../../utils/formatters';
+import { NewMenuItemModal } from './NewMenuItemModal';
 
 type SortField = 'categoryName' | 'productName' | 'variantLabel' | 'price' | 'recipeCount' | 'active';
 type SortDir = 'asc' | 'desc';
@@ -31,6 +37,8 @@ interface RecipeDraftRow {
 export const MenuPricesTab = () => {
   const [rows, setRows] = useState<AdminMenuVariantRow[]>([]);
   const [ingredients, setIngredients] = useState<IngredientDTO[]>([]);
+  const [menuCategories, setMenuCategories] = useState<MenuCategoryOption[]>([]);
+  const [isNewProductOpen, setIsNewProductOpen] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -57,12 +65,14 @@ export const MenuPricesTab = () => {
     setLoading(true);
     setError(null);
     try {
-      const [variantsData, ingredientsData] = await Promise.all([
+      const [variantsData, ingredientsData, categoriesData] = await Promise.all([
         fetchAdminMenuVariants(),
         fetchIngredients(true),
+        fetchMenuCategories(),
       ]);
       setRows(variantsData);
       setIngredients(ingredientsData);
+      setMenuCategories(categoriesData);
     } catch (err) {
       setError(
         err instanceof Error
@@ -307,9 +317,20 @@ export const MenuPricesTab = () => {
           </button>
         </div>
 
-        <span className="text-sm text-ink-secondary tabular-nums">
-          Mostrando {filteredAndSorted.length} variantes
-        </span>
+        <div className="flex items-center gap-3">
+          <span className="text-sm text-ink-secondary tabular-nums">
+            Mostrando {filteredAndSorted.length} variantes
+          </span>
+
+          <button
+            type="button"
+            onClick={() => setIsNewProductOpen(true)}
+            className="px-4 py-2 bg-brand-orange text-surface-base font-bold text-base flex items-center gap-2 hover:opacity-90"
+          >
+            <Plus size={18} />
+            <span>Nuevo producto</span>
+          </button>
+        </div>
       </div>
 
       {/* Tabla de precios y recetas */}
@@ -773,6 +794,14 @@ export const MenuPricesTab = () => {
             </form>
           </div>
         </div>
+      )}
+
+      {isNewProductOpen && (
+        <NewMenuItemModal
+          categories={menuCategories}
+          onClose={() => setIsNewProductOpen(false)}
+          onCreated={loadVariants}
+        />
       )}
     </div>
   );

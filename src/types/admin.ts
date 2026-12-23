@@ -93,6 +93,29 @@ export interface UpdateVariantPriceRequest {
   active: boolean;
 }
 
+export interface MenuCategoryOption {
+  id: number;
+  name: string;
+}
+
+export interface CreateMenuVariantRequest {
+  label: string;
+  price: number;
+  displayOrder?: number;
+  active?: boolean;
+}
+
+export interface CreateMenuItemRequest {
+  categoryId: number;
+  name: string;
+  description?: string;
+  veggie?: boolean;
+  combo?: boolean;
+  displayOrder?: number;
+  active?: boolean;
+  variants: CreateMenuVariantRequest[];
+}
+
 export const UNIT_LABELS: Record<UnitOfMeasure, string> = {
   UNIT: 'Unidades',
   GRAM: 'Gramos (g)',

@@ -2,8 +2,10 @@ import { apiFetch } from './api';
 import type {
   AdminMenuVariantRow,
   ComboItemDTO,
+  CreateMenuItemRequest,
   IngredientDTO,
   IngredientRequest,
+  MenuCategoryOption,
   RecipeItemDTO,
   RecipeItemRequest,
   StockMovementDTO,
@@ -154,4 +156,25 @@ export const replaceVariantRecipe = async (
     ...r,
     quantityRequired: Number(r.quantityRequired),
   }));
+};
+
+interface ApiMenuCatalogResponse {
+  categories: {
+    id: number;
+    name: string;
+  }[];
+}
+
+export const fetchMenuCategories = async (): Promise<MenuCategoryOption[]> => {
+  const catalog = await apiFetch<ApiMenuCatalogResponse>('/v1/menu');
+  return (catalog.categories ?? []).map((c) => ({ id: c.id, name: c.name }));
+};
+
+export const createMenuItem = async (
+  payload: CreateMenuItemRequest
+): Promise<ApiMenuItemAdminDTO> => {
+  return apiFetch<ApiMenuItemAdminDTO>('/v1/menu-items', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
 };

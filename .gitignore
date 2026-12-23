@@ -29,5 +29,6 @@ dist-ssr
 .env.test
 .env.production
 
-# Cualquier archivo que empiece con .env
+# Cualquier archivo que empiece con .env 
 .env.*
+.env.example
