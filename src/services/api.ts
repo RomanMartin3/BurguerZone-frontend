@@ -1,4 +1,9 @@
-const BASE_URL = (import.meta.env.VITE_API_URL || 'http://localhost:8084') + '/api';
+const configuredApiUrl = (import.meta.env.VITE_API_URL ?? '').trim().replace(/\/+$/, '');
+const BASE_URL = configuredApiUrl
+  ? `${configuredApiUrl}/api`
+  : import.meta.env.DEV
+    ? 'http://localhost:8084/api'
+    : '/api';
 
 interface FetchOptions extends RequestInit {
   headers?: Record<string, string>;
